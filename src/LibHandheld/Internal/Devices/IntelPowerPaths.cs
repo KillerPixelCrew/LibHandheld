@@ -49,12 +49,30 @@ internal sealed class IntelPowerPaths(
     internal const string IpfChoice = "ipf";
     private static readonly string[] PolicyServices = ["ipfsvc", "esifsvc"];
 
+    /// <summary>How long IPF's TCPU participant must stay unchanged before a dropped request is sent again.</summary>
+    /// <remarks>After a wake IPF destroyed and created it again 13 times within 12 s (Atlas 7, 2026-11-29).</remarks>
+    internal static readonly TimeSpan ResendSettle = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long after a write IPF's own reading of the limits is logged.</summary>
+    internal static readonly TimeSpan ReadBackDelay = TimeSpan.FromSeconds(5);
+
+    // A reading this far below the request means a lower request governs (IPF arbitrates lowest-wins).
+    private const double ReadBackTolerance = 1.0;
+
     /// <summary>The Service Control Manager seam; the test assembly replaces it so no fixture touches real services.</summary>
     internal static IIntelPolicyControl PolicyControl { get; set; } = new WindowsIntelPolicyControl();
     private readonly string _policyRecoveryId = serviceId + ".intel-policy";
     private IReadOnlyList<string>? _choices;
     private bool _policyRestartReported;
     private IIntelIpfSession? _ipf;
+
+    // The last pair IPF accepted, kept until it is withdrawn, to send again after IPF drops it.
+    private IpfRequest? _request;
+    private bool _readBackArmed;
+    private long? _readBackFrom;
+
+    /// <summary>The clock for the re-send and read-back delays; the test assembly replaces it.</summary>
+    internal static TimeProvider Time { get; set; } = TimeProvider.System;
 
     /// <summary>Opens the IPF session; the test assembly replaces it so no fixture loads Intel's library.</summary>
     internal static Func<CancellationToken, IIntelIpfSession>? OpenIpf { get; set; } = IntelIpfTransport.Open;
@@ -124,10 +142,15 @@ internal sealed class IntelPowerPaths(
     private IntelPowerPath Fallback => hasFirmware ? IntelPowerPath.Firmware : IntelPowerPath.PawnIo;
 
     /// <summary>Requests PL1/PL2 from IPF; sent once, never retried.</summary>
-    /// <remarks>A failed request closes the session, so the next write starts from a fresh one.</remarks>
+    /// <remarks>
+    ///     A failed request closes the session, so the next write starts from a fresh one. An accepted pair
+    ///     is remembered with the session's domain generation, read before the write so that a rebuild
+    ///     racing it still counts as one after it.
+    /// </remarks>
     internal void WriteIpf(int sustainedWatts, int boostWatts)
     {
         var ipf = _ipf ?? throw new InvalidOperationException("The IPF session is not open.");
+        var generation = ipf.DomainGeneration;
         try
         {
             ipf.WriteLimits(sustainedWatts, boostWatts);
@@ -137,6 +160,13 @@ internal sealed class IntelPowerPaths(
             DeviceTrace.Warn(serviceId, $"IPF refused the power limits: {exception.Message}");
             CloseIpf();
             throw;
+        }
+
+        _request = new IpfRequest(sustainedWatts, boostWatts, ipf, generation);
+        if (_readBackArmed)
+        {
+            _readBackArmed = false;
+            _readBackFrom = Time.GetTimestamp();
         }
     }
 
@@ -164,7 +194,9 @@ internal sealed class IntelPowerPaths(
     {
         if (_ipf is { Alive: false })
         {
-            CloseIpf();
+            // The server already dropped this session's request; the remembered pair stays for a re-send.
+            _ipf.Dispose();
+            _ipf = null;
         }
 
         if (_ipf is null)
@@ -176,10 +208,13 @@ internal sealed class IntelPowerPaths(
     }
 
     /// <summary>Withdraws WSGM's IPF request and closes the session; IPF's own policy value applies again.</summary>
+    /// <remarks>The withdrawn pair is forgotten, so it is never sent again.</remarks>
     internal void CloseIpf()
     {
         _ipf?.Dispose();
         _ipf = null;
+        _request = null;
+        _readBackFrom = null;
     }
 
     /// <summary>Closes the IPF session, then restores the policy service, when ownership ends.</summary>
@@ -245,6 +280,8 @@ internal sealed class IntelPowerPaths(
     /// </remarks>
     internal ValueTask ResumeAsync(string firmware, CancellationToken token)
     {
+        // The first IPF write of each acquisition, a wake included, is read back once.
+        _readBackArmed = true;
         return ApplyPolicyAsync(firmware, token);
     }
 
@@ -311,6 +348,123 @@ internal sealed class IntelPowerPaths(
                 DeviceTrace.Warn(serviceId, $"{name} could not be kept off: {exception.Message}");
             }
         }
+    }
+
+    /// <summary>
+    ///     The periodic pass of an owner whose IPF request must hold: <see cref="Refresh" />, then the
+    ///     accepted pair again once if IPF dropped it, and a due read-back.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         IPF frees every client's RAPL request when it destroys the TCPU participant and starts the
+    ///         new one with none (EsifArbCtx_Destroy, EsifArbCtx_Create in esif_uf_arbmgr.c); destroying the
+    ///         app drops its requests too (EsifArbMgr_RemoveApp). Nothing is applied again for the client.
+    ///         After a wake on 2026-11-29 an Atlas 7 logged IPF destroying and creating TCPU again 13 times
+    ///         within 12 s of WSGM's last write, and WSGM never sent the pair again while it went on
+    ///         publishing it as applied.
+    ///     </para>
+    ///     <para>
+    ///         This does not repeat an uncertain write: the earlier write was acknowledged, and IPF deleted
+    ///         that request together with the participant or app. The pair is sent once, after the
+    ///         participant has stayed unchanged for <see cref="ResendSettle" />, through the same session
+    ///         or, if the server closed it, a new one. A failed re-send closes the session and forgets the
+    ///         pair, so only the next command sends limits again. A withdrawn pair (release, path change,
+    ///         a standby that closed the session) is forgotten and never sent.
+    ///     </para>
+    /// </remarks>
+    /// <param name="token">The refresh's deadline.</param>
+    internal async ValueTask RefreshIpfAsync(CancellationToken token)
+    {
+        Refresh();
+        if (!ViaIpf || _request is not { } request)
+        {
+            return;
+        }
+
+        if (Dropped(request))
+        {
+            // A reading now would show IPF without WSGM's request; a re-send schedules its own read-back.
+            await ResendAsync(request, token).ConfigureAwait(false);
+            return;
+        }
+
+        ReadBackIfDue();
+    }
+
+    private bool Dropped(IpfRequest request)
+    {
+        return !ReferenceEquals(_ipf, request.Session) || !request.Session.Alive
+                                                       || request.Session.DomainGeneration != request.Generation;
+    }
+
+    private async ValueTask ResendAsync(IpfRequest request, CancellationToken token)
+    {
+        var alive = ReferenceEquals(_ipf, request.Session) && request.Session.Alive;
+        if (request.Session.SinceDomainChange < ResendSettle)
+        {
+            // IPF is still rebuilding the participant; the next pass sends the pair once it settles.
+            return;
+        }
+
+        try
+        {
+            await EnsureIpfAsync(token).ConfigureAwait(false);
+            await WriteIpfAsync(request.Sustained, request.Boost, token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException
+                                          && exception is not OperationCanceledException)
+        {
+            // WriteIpf already closed a session that refused it; a session that would not open is dropped too.
+            CloseIpf();
+            DeviceTrace.Warn(serviceId,
+                $"IPF dropped WSGM's {request.Sustained}/{request.Boost} W request and did not take it again: "
+                + $"{exception.Message} The next power change sends the limits again.");
+            return;
+        }
+
+        DeviceTrace.Info(serviceId, alive
+            ? $"IPF rebuilt its CPU domain; sent {request.Sustained}/{request.Boost} W again."
+            : $"IPF closed WSGM's session; sent {request.Sustained}/{request.Boost} W again on a new one.");
+        _readBackFrom = Time.GetTimestamp();
+    }
+
+    /// <summary>Logs IPF's own reading of the limits once after a write; it never changes a command's result.</summary>
+    /// <remarks>
+    ///     A GET appears to reach the participant without arbitration (read from esif_uf_arbmgr.c, not yet
+    ///     confirmed on hardware), so it should report the limit actually applied. A reading below the request
+    ///     then means a lower request, Intel's own policy or another client's, governs.
+    /// </remarks>
+    private void ReadBackIfDue()
+    {
+        if (_readBackFrom is not { } from || Time.GetElapsedTime(from) < ReadBackDelay
+                                         || _request is not { } request || _ipf is not { Alive: true } ipf
+                                         || !ReferenceEquals(ipf, request.Session))
+        {
+            return;
+        }
+
+        _readBackFrom = null;
+        CpuPowerLimits reported;
+        try
+        {
+            reported = ipf.ReadLimits();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            DeviceTrace.Info(serviceId, $"IPF read-back unavailable: {exception.Message}");
+            return;
+        }
+
+        var text = $"Requested {request.Sustained}/{request.Boost} W; IPF reports "
+                   + $"{reported.SustainedWatts:0.###}/{reported.BoostWatts:0.###} W.";
+        if (reported.SustainedWatts < request.Sustained - ReadBackTolerance
+            || reported.BoostWatts < request.Boost - ReadBackTolerance)
+        {
+            DeviceTrace.Warn(serviceId, text + " A lower IPF request governs the CPU.");
+            return;
+        }
+
+        DeviceTrace.Info(serviceId, text);
     }
 
     /// <summary>Restores the policy service for release or a firmware-bound reconcile.</summary>
@@ -381,6 +535,9 @@ internal sealed class IntelPowerPaths(
             $"Disabled and stopped {string.Join(", ", originals.Keys)} while WSGM owns the power limits.");
     }
 }
+
+/// <summary>A pair IPF accepted, the session it went through and that session's domain generation before it.</summary>
+internal sealed record IpfRequest(int Sustained, int Boost, IIntelIpfSession Session, long Generation);
 
 /// <summary>Start-type and run-state control of Intel's policy services.</summary>
 internal interface IIntelPolicyControl

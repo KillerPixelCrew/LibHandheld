@@ -217,9 +217,11 @@ internal sealed class AcerPowerService(
     /// <summary>Re-reads the active mode and its profile limits, on the observation pass and after each command.</summary>
     /// <remarks>
     ///     Firmware can change the active profile without WSGM (mode key, power source, resume). Without
-    ///     this pass the published PL1/PL2 stayed at whatever acquisition or the last command saw.
+    ///     this pass the published PL1/PL2 stayed at whatever acquisition or the last command saw. On the IPF
+    ///     path this also sends the accepted pair again once IPF has rebuilt its CPU participant and
+    ///     dropped it, which the Atlas 7 logged after wakes (see <see cref="IntelPowerPaths.RefreshIpfAsync" />).
     /// </remarks>
-    internal override ValueTask RefreshAsync(CancellationToken token)
+    internal override async ValueTask RefreshAsync(CancellationToken token)
     {
         if (_ec is not null && State == DeviceServiceState.Owned)
         {
@@ -230,10 +232,8 @@ internal sealed class AcerPowerService(
             }
 
             ReadCurrent(token);
-            _paths.Refresh();
+            await _paths.RefreshIpfAsync(token).ConfigureAwait(false);
         }
-
-        return ValueTask.CompletedTask;
     }
 
     /// <summary>Claims the hold loop under the hold gate when a profile is held and no loop runs.</summary>
