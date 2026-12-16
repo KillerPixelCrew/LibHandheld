@@ -410,6 +410,15 @@ public sealed class AcerPowerTests
         internal bool FailNextWrite { get; set; }
         internal int ReadCount { get; private set; }
         public bool Alive => !Disposed;
+        public long DomainGeneration { get; private set; }
+        public TimeSpan SinceDomainChange { get; private set; } = TimeSpan.FromMinutes(1);
+
+        /// <summary>IPF destroyed TCPU and created it again, settled past the re-send window.</summary>
+        internal void Rebuild()
+        {
+            DomainGeneration++;
+            SinceDomainChange = TimeSpan.FromSeconds(3);
+        }
 
         public CpuPowerLimits ReadLimits()
         {
@@ -835,6 +844,70 @@ public sealed class AcerPowerTests
         await service.ReleaseAsync(cycle, CancellationToken.None);
         Assert.Equal(1, ec.Mode);
         Assert.Empty(context.Journal.OutstandingEntries);
+    });
+
+    [Fact]
+    public Task Atlas7TurboIsSentAgainAfterIpfRebuildsTheCpuDomainWithoutTouchingTheFirmwareMode() => WithIpfAsync(
+        async sessions =>
+        {
+            using var directory = new TemporaryDirectory();
+            var ec = Atlas7Ec();
+            var context = Context(directory.Root);
+            var service = Atlas7Service(context, ec);
+            var cycle = Cycle(context);
+            await service.AcquireAsync(cycle, CancellationToken.None);
+            var result = await service.ExecuteAsync(Limit(30, 37), context.Firmware, CancellationToken.None);
+            Assert.Equal(CommandOutcome.Applied, result.Outcome);
+            var mode = ec.Mode;
+            var modeWrites = ec.ModeWriteAttempts;
+            var session = Assert.Single(sessions);
+
+            await service.RefreshAsync(CancellationToken.None);
+            Assert.Equal([(30, 37)], session.Writes);
+
+            session.Rebuild();
+            await service.RefreshAsync(CancellationToken.None);
+            await service.RefreshAsync(CancellationToken.None);
+
+            Assert.Equal([(30, 37), (30, 37)], session.Writes);
+            Assert.Equal(mode, ec.Mode);
+            Assert.Equal(modeWrites, ec.ModeWriteAttempts);
+            Assert.Equal(30, service.States.Single(state => state.CapabilityId == "power.primary-limit").ObservedValue?.IntegerValue);
+            await service.ReleaseAsync(cycle, CancellationToken.None);
+        });
+
+    [Fact]
+    public Task Atlas7ReadBackBelowTheRequestOnlyWarns() => WithIpfAsync(async sessions =>
+    {
+        var time = IntelPowerPaths.Time;
+        var clock = new LibHandheld.Families.MsiClaw.Tests.Fakes.ManualClock();
+        List<LibHandheld.Contracts.DeviceLogEntry> log = [];
+        IntelPowerPaths.Time = clock;
+        LibHandheld.Internal.Runtime.DeviceTrace.Install(log.Add);
+        try
+        {
+            using var directory = new TemporaryDirectory();
+            var ec = Atlas7Ec();
+            var context = Context(directory.Root);
+            var service = Atlas7Service(context, ec);
+            var cycle = Cycle(context);
+            await service.AcquireAsync(cycle, CancellationToken.None);
+            var result = await service.ExecuteAsync(Limit(30, 37), context.Firmware, CancellationToken.None);
+            clock.Advance(IntelPowerPaths.ReadBackDelay);
+            await service.RefreshAsync(CancellationToken.None);
+
+            Assert.Equal(CommandOutcome.Applied, result.Outcome);
+            Assert.Equal(1, Assert.Single(sessions).ReadCount);
+            Assert.Contains(log, entry => entry.Level == LibHandheld.Contracts.DeviceLogLevel.Warn
+                                          && entry.Message == "Requested 30/37 W; IPF reports 20/40 W. A lower IPF request governs the CPU.");
+            Assert.Equal([(30, 37)], sessions[0].Writes);
+            await service.ReleaseAsync(cycle, CancellationToken.None);
+        }
+        finally
+        {
+            LibHandheld.Internal.Runtime.DeviceTrace.Install(null);
+            IntelPowerPaths.Time = time;
+        }
     });
 
     private static async Task WithIpfAsync(Func<List<RecordingIpf>, Task> body, bool failFirstWrite = false,
