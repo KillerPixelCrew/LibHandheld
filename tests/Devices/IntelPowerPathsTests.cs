@@ -1,4 +1,3 @@
-using LibHandheld.Contracts;
 using LibHandheld.Families.Gpd;
 using LibHandheld.Families.MsiClaw;
 using LibHandheld.Families.MsiClaw.Tests.Fakes;

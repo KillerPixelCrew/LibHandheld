@@ -47,6 +47,10 @@ internal sealed class IntelPowerPaths(
     internal const string FirmwareChoice = "firmware";
     internal const string PawnIoChoice = "pawnio";
     internal const string IpfChoice = "ipf";
+
+    // A reading this far below the request means a lower request governs (IPF arbitrates lowest-wins).
+    private const double ReadBackTolerance = 1.0;
+
     private static readonly string[] PolicyServices = ["ipfsvc", "esifsvc"];
 
     /// <summary>How long IPF's TCPU participant must stay unchanged before a dropped request is sent again.</summary>
@@ -55,9 +59,6 @@ internal sealed class IntelPowerPaths(
 
     /// <summary>How long after a write IPF's own reading of the limits is logged.</summary>
     internal static readonly TimeSpan ReadBackDelay = TimeSpan.FromSeconds(5);
-
-    // A reading this far below the request means a lower request governs (IPF arbitrates lowest-wins).
-    private const double ReadBackTolerance = 1.0;
 
     /// <summary>The Service Control Manager seam; the test assembly replaces it so no fixture touches real services.</summary>
     internal static IIntelPolicyControl PolicyControl { get; set; } = new WindowsIntelPolicyControl();
