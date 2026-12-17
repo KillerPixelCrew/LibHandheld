@@ -321,7 +321,7 @@ internal sealed class IntelPowerPaths(
     }
 
     /// <summary>Keeps the policy service off while the selected path needs it off; logs a restart once.</summary>
-    internal void Refresh()
+    private void KeepPolicyOff()
     {
         if (!PolicyOff)
         {
@@ -351,10 +351,15 @@ internal sealed class IntelPowerPaths(
     }
 
     /// <summary>
-    ///     The periodic pass of an owner whose IPF request must hold: <see cref="Refresh" />, then the
-    ///     accepted pair again once if IPF dropped it, and a due read-back.
+    ///     The owner's periodic pass: keeps the policy service off where the path needs it, sends the
+    ///     accepted IPF pair again once if IPF dropped it, and logs a due read-back.
     /// </summary>
     /// <remarks>
+    ///     <para>
+    ///         Every owner calls it from its own refresh (the Acer power service, the Claw's direct power
+    ///         service and the profiled Intel power service), so the IPF path holds its request on any
+    ///         Intel handheld. Only an IPF path does anything beyond the policy check.
+    ///     </para>
     ///     <para>
     ///         IPF frees every client's RAPL request when it destroys the TCPU participant and starts the
     ///         new one with none (EsifArbCtx_Destroy, EsifArbCtx_Create in esif_uf_arbmgr.c); destroying the
@@ -373,9 +378,9 @@ internal sealed class IntelPowerPaths(
     ///     </para>
     /// </remarks>
     /// <param name="token">The refresh's deadline.</param>
-    internal async ValueTask RefreshIpfAsync(CancellationToken token)
+    internal async ValueTask RefreshAsync(CancellationToken token)
     {
-        Refresh();
+        KeepPolicyOff();
         if (!ViaIpf || _request is not { } request)
         {
             return;

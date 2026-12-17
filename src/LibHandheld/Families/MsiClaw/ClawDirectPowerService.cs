@@ -58,10 +58,10 @@ internal sealed class ClawDirectPowerService(
         return Set(DeviceServiceState.Owned);
     }
 
+    /// <summary>The shared Intel pass (see <see cref="IntelPowerPaths.RefreshAsync" />).</summary>
     internal override ValueTask RefreshAsync(CancellationToken token)
     {
-        Paths.Refresh();
-        return ValueTask.CompletedTask;
+        return Paths.RefreshAsync(token);
     }
 
     /// <summary>Writes PL1/PL2 to MSR 0x610; journals the MSR original first.</summary>

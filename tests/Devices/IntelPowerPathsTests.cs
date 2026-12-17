@@ -1,5 +1,8 @@
 using LibHandheld.Contracts;
+using LibHandheld.Families.Gpd;
+using LibHandheld.Families.MsiClaw;
 using LibHandheld.Families.MsiClaw.Tests.Fakes;
+using LibHandheld.Internal.Capabilities;
 using LibHandheld.Internal.Devices;
 using LibHandheld.Internal.Runtime;
 using LibHandheld.Internal.Services;
@@ -230,12 +233,12 @@ public sealed class IntelPowerPathsTests : IDisposable
         var (paths, session) = await WrittenAsync(directory, 30, 37);
 
         session.Rebuild(ago: TimeSpan.FromSeconds(1));
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
         Assert.Equal(1, session.WriteAttempts);
 
         session.SinceDomainChange = TimeSpan.FromSeconds(3);
-        await paths.RefreshIpfAsync(CancellationToken.None);
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
 
         Assert.Equal(2, session.WriteAttempts);
         Assert.Equal((30, 37), session.Written);
@@ -252,13 +255,13 @@ public sealed class IntelPowerPathsTests : IDisposable
         for (var rebuild = 0; rebuild < 13; rebuild++)
         {
             session.Rebuild(ago: TimeSpan.FromMilliseconds(500));
-            await paths.RefreshIpfAsync(CancellationToken.None);
+            await paths.RefreshAsync(CancellationToken.None);
         }
 
         Assert.Equal(1, session.WriteAttempts);
         session.SinceDomainChange = TimeSpan.FromSeconds(2);
-        await paths.RefreshIpfAsync(CancellationToken.None);
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
         Assert.Equal(2, session.WriteAttempts);
     }
 
@@ -270,8 +273,8 @@ public sealed class IntelPowerPathsTests : IDisposable
 
         first.Alive = false;
         first.SinceDomainChange = TimeSpan.FromSeconds(3);
-        await paths.RefreshIpfAsync(CancellationToken.None);
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
 
         Assert.True(first.Disposed);
         Assert.Equal(1, first.WriteAttempts);
@@ -286,23 +289,23 @@ public sealed class IntelPowerPathsTests : IDisposable
         using TemporaryDirectory directory = new();
         var (unchanged, quiet) = await WrittenAsync(directory, 30, 37);
         quiet.SinceDomainChange = TimeSpan.FromMinutes(1);
-        await unchanged.RefreshIpfAsync(CancellationToken.None);
+        await unchanged.RefreshAsync(CancellationToken.None);
         Assert.Equal(1, quiet.WriteAttempts);
 
         var (released, releasedSession) = await WrittenAsync(directory, 30, 37, "released");
         var beforeRelease = _sessions.Count;
         releasedSession.Rebuild(ago: TimeSpan.FromSeconds(3));
         await released.ReleaseAsync(Firmware, CancellationToken.None);
-        await released.RefreshIpfAsync(CancellationToken.None);
+        await released.RefreshAsync(CancellationToken.None);
         Assert.Equal(1, releasedSession.WriteAttempts);
         Assert.Equal(beforeRelease, _sessions.Count);
 
         var (switched, switchedSession) = await WrittenAsync(directory, 30, 37, "switched");
         switchedSession.Rebuild(ago: TimeSpan.FromSeconds(3));
         await switched.SelectAsync(IntelPowerPath.Firmware, Firmware, CancellationToken.None);
-        await switched.RefreshIpfAsync(CancellationToken.None);
+        await switched.RefreshAsync(CancellationToken.None);
         await switched.SelectAsync(IntelPowerPath.Ipf, Firmware, CancellationToken.None);
-        await switched.RefreshIpfAsync(CancellationToken.None);
+        await switched.RefreshAsync(CancellationToken.None);
         Assert.Equal(1, switchedSession.WriteAttempts);
         Assert.Null(_sessions[^1].Written);
 
@@ -310,7 +313,7 @@ public sealed class IntelPowerPathsTests : IDisposable
         var opened = _sessions.Count;
         closed.CloseIpf();
         closedSession.Rebuild(ago: TimeSpan.FromSeconds(3));
-        await closed.RefreshIpfAsync(CancellationToken.None);
+        await closed.RefreshAsync(CancellationToken.None);
         Assert.Equal(1, closedSession.WriteAttempts);
         Assert.Equal(opened, _sessions.Count);
     }
@@ -323,8 +326,8 @@ public sealed class IntelPowerPathsTests : IDisposable
         session.Rebuild(ago: TimeSpan.FromSeconds(3));
         session.RefuseWrites = true;
 
-        await paths.RefreshIpfAsync(CancellationToken.None);
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
 
         Assert.Equal(2, session.WriteAttempts);
         Assert.True(session.Disposed);
@@ -340,12 +343,12 @@ public sealed class IntelPowerPathsTests : IDisposable
         var (paths, session) = await WrittenAsync(directory, 30, 37);
         session.Reported = new CpuPowerLimits(8, 37, 37);
 
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
         Assert.Equal(0, session.Reads);
 
         _clock.Advance(IntelPowerPaths.ReadBackDelay);
-        await paths.RefreshIpfAsync(CancellationToken.None);
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
 
         Assert.Equal(1, session.Reads);
         Assert.Equal(1, session.WriteAttempts);
@@ -355,17 +358,73 @@ public sealed class IntelPowerPathsTests : IDisposable
         // Only the first write of an acquisition is read back; a re-send is read back again.
         paths.WriteIpf(25, 37);
         _clock.Advance(IntelPowerPaths.ReadBackDelay);
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
         Assert.Equal(1, session.Reads);
 
         session.Reported = new CpuPowerLimits(25, 37, 37);
         session.Rebuild(ago: TimeSpan.FromSeconds(3));
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
         _clock.Advance(IntelPowerPaths.ReadBackDelay);
-        await paths.RefreshIpfAsync(CancellationToken.None);
+        await paths.RefreshAsync(CancellationToken.None);
         Assert.Equal(2, session.Reads);
         Assert.Contains(_log, entry => entry.Level == DeviceLogLevel.Info
                                        && entry.Message == "Requested 25/37 W; IPF reports 25/37 W.");
+    }
+
+    [Fact]
+    public async Task TheClawDirectServiceSendsAPairIpfDroppedAgainOnItsRefresh()
+    {
+        using TemporaryDirectory directory = new();
+        var journal = await DeviceRecoveryJournal.OpenAsync(directory.Root, CancellationToken.None);
+        var service = new ClawDirectPowerService(journal, openMsr: null);
+        var cycle = new DeviceCycleContext<ClawIdentityState>(Deadline.Never, FakeIdentityReader.CreateState());
+        await service.AcquireAsync(cycle, CancellationToken.None);
+        var binding = ClawDirectPowerService.Binding(cycle.Identity);
+        await service.Paths.SelectAsync(IntelPowerPath.Ipf, binding, CancellationToken.None);
+        await service.WriteAsync(30, 37, binding, () => { }, CancellationToken.None);
+        var session = Assert.Single(_sessions);
+
+        await service.RefreshAsync(CancellationToken.None);
+        Assert.Equal(1, session.WriteAttempts);
+
+        session.Rebuild(ago: TimeSpan.FromSeconds(3));
+        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(CancellationToken.None);
+
+        Assert.Equal(2, session.WriteAttempts);
+        Assert.Equal((30, 37), session.Written);
+        Assert.Contains(_log, entry => entry.Message == "IPF rebuilt its CPU domain; sent 30/37 W again.");
+    }
+
+    [Fact]
+    public async Task AProfiledIntelModelSendsAPairIpfDroppedAgainOnItsRefreshAndLeavesTheMsrAlone()
+    {
+        using TemporaryDirectory directory = new();
+        var journal = await DeviceRecoveryJournal.OpenAsync(directory.Root, CancellationToken.None);
+        var msr = new RecordingMsr();
+        var model = GpdModels.All.Single(model => model.Definition.Id == "gpd-win3");
+        var service = new ProfiledPowerService(() => msr, journal, model);
+        var cycle = new DeviceCycleContext<ProfiledCycleIdentity>(Deadline.Never, new ProfiledCycleIdentity(Firmware));
+        await service.AcquireAsync(cycle, CancellationToken.None);
+        var selected = await service.ExecuteAsync(new CapabilityCommand
+        {
+            CommandId = Guid.NewGuid(),
+            CapabilityId = CapabilityIds.PowerBackend,
+            RequestedValue = CapabilityValue.Choice(IntelPowerPaths.IpfChoice),
+            Deadline = Deadline.Never
+        }, Firmware, CancellationToken.None);
+        Assert.Equal(CommandOutcome.Applied, selected.Outcome);
+        await service.WriteAsync(new CpuPowerLimits(30, 37, 37), Firmware, CancellationToken.None, () => { });
+        var session = Assert.Single(_sessions);
+
+        session.Rebuild(ago: TimeSpan.FromSeconds(3));
+        await service.RefreshAsync(CancellationToken.None);
+        await service.RefreshAsync(CancellationToken.None);
+
+        Assert.Equal(2, session.WriteAttempts);
+        Assert.Equal((30, 37), session.Written);
+        Assert.Empty(msr.Writes);
+        Assert.True(_policy.Running);
     }
 
     /// <summary>An acquired IPF path whose first write IPF accepted.</summary>
@@ -379,6 +438,26 @@ public sealed class IntelPowerPathsTests : IDisposable
         await paths.EnsureIpfAsync(CancellationToken.None);
         await paths.WriteIpfAsync(sustained, boost, CancellationToken.None);
         return (paths, _sessions[^1]);
+    }
+
+    /// <summary>MSR 0x610 of a profiled model; the IPF path must never write it.</summary>
+    private sealed class RecordingMsr : ICpuPowerTransport
+    {
+        internal List<CpuPowerLimits> Writes { get; } = [];
+
+        public CpuPowerLimits ReadLimits()
+        {
+            return new CpuPowerLimits(15, 25, 25);
+        }
+
+        public void WriteLimits(CpuPowerLimits limits)
+        {
+            Writes.Add(limits);
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     private sealed class FakePolicy : IIntelPolicyControl
