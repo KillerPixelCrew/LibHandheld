@@ -190,8 +190,9 @@ Requests live in the participant's arbitration context. When IPF destroys the TC
 none (`EsifArbCtx_Create`); IPF applies nothing again for the client. Destroying the app drops its
 requests as well (`EsifArbMgr_RemoveApp`). After a wake on 2026-11-29 the Atlas 7 logged TCPU
 destroyed and created again 13 times within 12 s on a session that stayed open, so a client has to
-send its request again once the participant settles. `IntelPowerPaths.RefreshIpfAsync` does that for
-the owners that call it (the Acer power service): once, 2 s after the last change.
+send its request again once the participant settles. `IntelPowerPaths.RefreshAsync`, which every
+Intel power owner runs on its periodic pass (Acer, the MSI Claw's direct path and the profiled Intel
+models), does that: once, 2 s after the last change.
 
 A `GET_RAPL_POWER_LIMIT` appears to reach the participant without arbitration, so it should report
 the limit actually applied rather than the client's own request. That is read from the source and
