@@ -128,8 +128,8 @@ and lighting payloads; power and charge use zero-filled envelopes with the value
   physical pair first. Match physical sensors by friendly name and fields, as HC does. A missing accelerometer leaves a
   gyro-only source. Deduplicate by the hardware counter where the gyrometer has one, otherwise by report timestamp. Do
   not move to WinRT: its projection leaves finalizable objects on every sample. The library's `LegacyMotionStream` reads
-  them and its `MotionSampleBuilder` zeroes a gyro axis at or beyond 2000 dps before anything else, as HC's threshold
-  does; motion streams for as long as the family service owns the controller.
+  them and its `MotionSampleBuilder` clamps a gyro axis to 2000 dps before anything else, as HC's threshold
+  does since 1.4.0.0; motion streams for as long as the family service owns the controller.
 - Apply the axis transform exactly once: HC's shared swap `(raw X, raw Z, raw Y)` times the model's signs, which
   gives `(raw X, raw Z, -raw Y)` on the A2VM.
 - Rumble is proportional except on the A1M, where HC's `DClawController` drives each motor on or off at 193 and at most

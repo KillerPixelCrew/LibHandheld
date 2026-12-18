@@ -64,9 +64,10 @@ public sealed class WindowsMotionSourceTests
 
     [Theory]
     [InlineData(1999f, 1999f)]
-    [InlineData(2000f, 0f)]
-    [InlineData(-2400f, 0f)]
-    public void GyroAxesAtFullScaleAreZeroedAsInHc(float raw, float expected)
+    [InlineData(2000f, 2000f)]
+    [InlineData(2400f, 2000f)]
+    [InlineData(-2400f, -2000f)]
+    public void GyroAxesBeyondFullScaleAreClampedAsInHc(float raw, float expected)
     {
         var clipped = MotionSampleBuilder.ClipSaturated(new Vector3(raw, 5f, raw));
 

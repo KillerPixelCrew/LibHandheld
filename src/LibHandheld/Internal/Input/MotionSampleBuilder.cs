@@ -7,7 +7,7 @@ namespace LibHandheld.Internal.Input;
 
 /// <summary>Turns sensor-space IMU readings into canonical motion samples.</summary>
 /// <remarks>
-///     One path for every handheld: HC's saturation clip, the device's axis map, then the measured
+///     One path for every handheld: HC's saturation clamp, the device's axis map, then the measured
 ///     zero-rate offset subtracted. The offset calibrator works in the application basis; it needs only
 ///     the acceleration's magnitude and spread, which an axis map preserves. Keep one builder for the life
 ///     of the device, so a restarted sensor stream does not send two seconds of uncorrected drift before
@@ -16,8 +16,9 @@ namespace LibHandheld.Internal.Input;
 internal sealed class MotionSampleBuilder
 {
     /// <summary>
-    ///     HC's gyro threshold: an axis at or beyond 2000 degrees/second, the sensor's full scale, reads
-    ///     as zero before anything else sees it (<c>IMUGyrometer.ReadingChanged</c>).
+    ///     HC's gyro threshold: an axis beyond 2000 degrees/second, the sensor's full scale, is held at
+    ///     that bound before anything else sees it. HC 1.4.0.0 (b4b8b0b, <c>IMUSensor.ClampToThreshold</c>)
+    ///     replaced its earlier zeroing, which turned the fastest part of a flick into no motion at all.
     /// </summary>
     public const float SaturationThreshold = 2000f;
 
@@ -53,16 +54,16 @@ internal sealed class MotionSampleBuilder
     /// <summary>The measured zero-rate offset in application-basis degrees per second, or null before calibration.</summary>
     public Vector3? Bias => _calibrator.Bias;
 
-    /// <summary>Zeroes an axis at or beyond the sensor's full scale, as HC does.</summary>
+    /// <summary>Clamps each axis to the sensor's full scale, as HC does.</summary>
     /// <param name="value">Angular velocity in degrees per second.</param>
-    /// <returns>The value with saturated axes zeroed.</returns>
+    /// <returns>The value with every axis inside plus or minus <see cref="SaturationThreshold" />.</returns>
     public static Vector3 ClipSaturated(Vector3 value)
     {
         return new Vector3(Clip(value.X), Clip(value.Y), Clip(value.Z));
 
         static float Clip(float axis)
         {
-            return Math.Abs(axis) >= SaturationThreshold ? 0f : axis;
+            return Math.Clamp(axis, -SaturationThreshold, SaturationThreshold);
         }
     }
 

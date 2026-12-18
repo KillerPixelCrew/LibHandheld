@@ -70,10 +70,10 @@ hardware; every fact is source evidence, and each per-model fact lives in one ro
   `0x0163`. An unreadable revision takes the reference unit's row. HC writes the RGB profile without
   reading it, so the plugin offers lighting whenever the MCU collection is present. `Open` and every
   mode change write `GetM12` for M1 and M2 (`0F 00 00 3C 21 01 <addr> 02 01 00`) and `SyncToROM`
-  before `SwitchMode`, with HC's 300/500/500/500 ms sleeps; the plugin does the same before its first
-  take of a run. HC's `Device_Inserted` repeats it on every wake; the plugin does not, because the
-  mapping survived a wake without the rewrite on MS-1T52 (2026-10-20) and the rewrite cost 2.4 s of the
-  pad restore. HHD writes the same addresses with a longer payload.
+  before `SwitchMode`, with HC's 300/500/500/500 ms sleeps; the plugin does the same before its
+  first take of a run. HC's `Device_Inserted` repeats it on every wake; the plugin does not, because
+  the mapping survived a wake without the rewrite on MS-1T52 (2026-10-20) and the rewrite cost 2.4 s
+  of the pad restore. HHD writes the same addresses with a longer payload.
 - Controller: `DClawController` reads the DirectInput state (buttons 0-11 and 15-16, X/Y/Z/Rz
   sticks, Rx/Ry triggers, POV 0) for every Claw, and `ControllerManager` admits PIDs 0x1902 and
   0x1903. The plugin's fixed-offset decoder is that mapping laid out as measured on MS-1T52; the
@@ -96,8 +96,11 @@ hardware; every fact is source evidence, and each per-model fact lives in one ro
   plugin follows that order through the Sensor API (the WinRT defaults are the standard
   `SENSOR_TYPE_GYROMETER_3D`/`ACCELEROMETER_3D` sensors), matches physical sensors by friendly name
   and fields as `WindowsSensorManager` does, and runs gyro-only without an accelerometer. MS-1T52
-  takes its measured physical pair first. A gyro axis at or beyond 2000 dps is zeroed, HC's default
-  threshold (`IMUCalibration`). The `SENSOR_EVENT_DATA_UPDATED` id is the one in `sensors.h`.
+  takes its measured physical pair first. A gyro axis beyond 2000 dps is clamped to 2000, HC's
+  default threshold (`IMUCalibration`). HC zeroed it until
+  [b4b8b0b](https://github.com/Valkirie/HandheldCompanion/commit/b4b8b0be599457b8953c39aae8b1db6e109f1f53)
+  (1.4.0.0, `IMUSensor.ClampToThreshold`); the library follows the clamp for every family. The
+  `SENSOR_EVENT_DATA_UPDATED` id is the one in `sensors.h`.
 - Rumble: `DClawController` sends 193 for any nonzero motor value, polled every 100 ms, only when
   the device is exactly ClawA1M; every other model writes the motor values directly. The plugin
   writes at most once per 100 ms on the A1M and every 4 ms elsewhere, delivering a state that
