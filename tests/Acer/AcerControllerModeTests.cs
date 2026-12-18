@@ -1,5 +1,6 @@
 using LibHandheld.Families.Acer;
 using LibHandheld.Internal.Devices;
+using LibHandheld.Internal.Runtime;
 using LibHandheld.Testing;
 
 namespace LibHandheld.Tests.Acer;
@@ -89,6 +90,122 @@ public sealed class AcerControllerModeTests
         var release = await service.ReleaseAsync(cycle, CancellationToken.None);
         Assert.Equal(DeviceServiceState.Idle, release.State);
         Assert.False(context.Journal.HasUnrestoredMutation(service.ServiceId));
+        Assert.Equal(2, transport.Writes);
+    }
+
+    [Fact]
+    public async Task ALaneThatEnumeratesAfterStartIsAcquiredOnceItAppears()
+    {
+        using var directory = new TemporaryDirectory();
+        var context = Context(directory.Root);
+        var transport = new FixtureMode();
+        var present = false;
+        var opens = 0;
+        var service = new AcerControllerModeService(context, () =>
+        {
+            opens++;
+            return present ? transport : null;
+        });
+        var cycle = Cycle(context);
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        Assert.Equal(DeviceServiceState.Passive, service.State);
+        Assert.True(service.AwaitsLateArrival);
+
+        Assert.False(await service.LateArrivalAsync(CancellationToken.None));
+        Assert.Equal(0, transport.Writes);
+        Assert.Empty(context.Journal.OutstandingEntries);
+
+        present = true;
+        Assert.True(await service.LateArrivalAsync(CancellationToken.None));
+        // The probe closed the lane again; nothing was read or written through it.
+        Assert.True(transport.Disposed);
+        Assert.Equal(0, transport.Writes);
+
+        service.ApplyResult(await service.ReleaseAsync(cycle, CancellationToken.None));
+        Assert.Equal(DeviceServiceState.Idle, service.State);
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        Assert.Equal(DeviceServiceState.Owned, service.State);
+        Assert.False(service.AwaitsLateArrival);
+        Assert.Equal(new AcerControllerMode(Gamepad: 1, RearKeys: 1), transport.Mode);
+        Assert.Equal(1, transport.Writes);
+        Assert.Equal(new AcerControllerMode(Gamepad: 1, RearKeys: 0),
+            context.Journal.OriginalStateFor<AcerControllerMode>(service.ServiceId));
+        Assert.Equal(4, opens);
+
+        service.ApplyResult(await service.ReleaseAsync(cycle, CancellationToken.None));
+        Assert.Equal(new AcerControllerMode(Gamepad: 1, RearKeys: 0), transport.Mode);
+        Assert.Empty(context.Journal.OutstandingEntries);
+    }
+
+    [Fact]
+    public async Task TheWaitForALateLaneIsBoundedAndNotRestartedByALaneThatVanishesAgain()
+    {
+        using var directory = new TemporaryDirectory();
+        var context = Context(directory.Root);
+        var transport = new FixtureMode();
+        var present = false;
+        var service = new AcerControllerModeService(context, () => present ? transport : null);
+        var cycle = Cycle(context);
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        for (var check = 1; check < AcerControllerModeService.LateLaneChecks; check++)
+        {
+            Assert.False(await service.LateArrivalAsync(CancellationToken.None));
+        }
+
+        // The lane shows up on the last check but is gone again when acquisition opens it.
+        present = true;
+        Assert.True(await service.LateArrivalAsync(CancellationToken.None));
+        present = false;
+        service.ApplyResult(await service.ReleaseAsync(cycle, CancellationToken.None));
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        Assert.Equal(DeviceServiceState.Passive, service.State);
+        Assert.False(service.AwaitsLateArrival);
+        present = true;
+        Assert.False(await service.LateArrivalAsync(CancellationToken.None));
+        Assert.Equal(0, transport.Writes);
+
+        // A new acquisition by the host, such as a start or resume, waits again.
+        present = false;
+        service.ApplyResult(await service.ReleaseAsync(cycle, CancellationToken.None));
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        Assert.True(service.AwaitsLateArrival);
+    }
+
+    [Fact]
+    public async Task TheEngineAcquiresTheManagedModeWhenTheLaneEnumeratesAfterStart()
+    {
+        using var directory = new TemporaryDirectory();
+        var transport = new FixtureMode();
+        var present = false;
+        var profile = AcerModels.Atlas8 with
+        {
+            Controller = null, Motion = null, Touchpad = null, CreateOemSource = null, KeyboardChords = [],
+            ServiceFactories = [context => new AcerControllerModeService(context, () => Volatile.Read(ref present)
+                ? transport
+                : null)]
+        };
+        await using var engine = new ProfiledDeviceEngine(profile);
+        var host = new TestPluginHostAdapter(1);
+        var started = await engine.StartAsync(new EngineStartContext
+        {
+            Host = host, Identity = new DeviceIdentitySnapshot { BiosVersion = "V1.04" },
+            DeviceDefinitionId = profile.Definition.Id, StateDirectory = directory.Root,
+            Journal = TestRecovery.Open(directory.Root), ControllerManagementEnabled = true
+        }, CancellationToken.None);
+        Assert.Equal(EngineOperationalState.Passive, started.State);
+        Assert.Equal(0, transport.Writes);
+
+        Volatile.Write(ref present, true);
+        engine.RequestObservation();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (transport.Mode != new AcerControllerMode(Gamepad: 1, RearKeys: 1))
+        {
+            await Task.Delay(20, deadline.Token);
+        }
+
+        Assert.Equal(1, transport.Writes);
+        await engine.StopAsync(new EngineStopContext(Deadline.Never), CancellationToken.None);
+        Assert.Equal(new AcerControllerMode(Gamepad: 1, RearKeys: 0), transport.Mode);
         Assert.Equal(2, transport.Writes);
     }
 

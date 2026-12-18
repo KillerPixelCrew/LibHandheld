@@ -687,6 +687,13 @@ internal sealed partial class ProfiledDeviceEngine : NativeEngine
             await _sink!.PublishDescriptorsAsync(_surface!, token).ConfigureAwait(false);
         }
 
+        if (id is null)
+        {
+            // Before the input readers reconnect: a mode owner such as Acer's selects the reporting the
+            // readers depend on.
+            await AcquireLateArrivalsAsync(token).ConfigureAwait(false);
+        }
+
         foreach (var service in WantedServices().Where(service =>
                      service is ProfiledTouchService { NeedsReconnect: true }
                          or ProfiledOemService { NeedsReconnect: true }).ToArray())
@@ -700,6 +707,39 @@ internal sealed partial class ProfiledDeviceEngine : NativeEngine
                     .ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Acquires a service that started passive because its endpoint had not enumerated, once it has.</summary>
+    /// <remarks>
+    ///     The passive start dispatched nothing, so this acquisition is the first, journaled as usual. Each
+    ///     service bounds its own wait; a service the host does not want or that sleeps with the display
+    ///     is left alone.
+    /// </remarks>
+    private async ValueTask AcquireLateArrivalsAsync(CancellationToken token)
+    {
+        foreach (var service in _nativeServices)
+        {
+            if (!service.AwaitsLateArrival || !IsWanted(service) || _sleepingPower.Contains(service)
+                || !await service.LateArrivalAsync(token).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            await DeviceServiceLifecycle.ReleaseAsync(service, Context(Deadline.After(TimeSpan.FromSeconds(2))), token)
+                .ConfigureAwait(false);
+            if (service.State == DeviceServiceState.Idle)
+            {
+                await DeviceServiceLifecycle
+                    .AcquireAsync(service, Context(Deadline.After(TimeSpan.FromSeconds(2))), token)
+                    .ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Asks the observation loop for a full pass now instead of at its next interval.</summary>
+    internal void RequestObservation()
+    {
+        _commands.RequestObservation();
     }
 
     private async ValueTask ObserveAccessoriesAsync(CancellationToken token)

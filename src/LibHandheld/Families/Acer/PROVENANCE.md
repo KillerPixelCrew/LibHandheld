@@ -1,5 +1,73 @@
 # Acer Predator Atlas 8
 
+## Firmware updates, 2026-12-18
+
+Read-only research on the maintainer's PA08-I51 (WSGM running, nothing flashed). Installed: SMBIOS
+BIOS `V1.05` dated 2026-09-30, ESRT system firmware `{41434552-648C-4365-BAFD-EB869F002032}` version
+0x01000500 (lowest supported 0x01000500, no capsule attempt recorded), EC 1.3 (1.2 on BIOS 1.04,
+2026-11-08), controller 0502:F901 release 0105.
+
+Controller feed: the decompiled Predator Sense 1.0.1563.0 (`UpdatePage.CheckFirmwareUpdateAsync`)
+reads `https://global-download.acer.com/supportfiles/files/firmware/update/{model}_ufw.json`, with
+the model from the USB product (F900 `F900`, F901 `F900_TMR`, F310 `G310`, F311 `G310_TMR`; F90A has
+none). On 2026-12-18: F900_TMR 1.05 (2026-11-06, `F900TMR_V105_Key.ufw`, 1,182,816 bytes, SHA-256
+F703D34E...C66D2E), F900 1.00, G310 1.04 (2026-11-06), G310_TMR 1.04. The flash
+(`FirmwareUpdateService`, `HidDfu.Upgrade`) downloads the image, checks size and SHA-256, compares
+the image product from `JL_getFirmwarePidVid` with the device's (`DeviceListener` UfwPid: DG_3315
+F900, DG_3315T F901, DG_3313 F310, DG_3313T F311) and runs JieLi's `JL_upgradeUtility_x64.dll`
+(SHA-256 85ADBB00...F40101, unsigned, imports KERNEL32/ADVAPI32 only): register
+open/close/write/read callbacks, `JL_setSdkAndToolId(0x55AA55AA, 0x5A5A)`, load, open the vendor
+collection with output report 0F, `JL_getDevicePidVid` (0 or -3 continue),
+`JL_upgradeDeviceByHandle`, reset on success, close. Each engine write is a 64-byte report
+`0F 00 00 3C F0 00 00 00` with the payload aligned to the end; a read takes the tail of one 64-byte
+input report with a 3 s timeout. Predator Sense retries a -3 result with a `_No_Key` file name,
+which its downloaded temp name never contains; LibHandheld reports -3 as nothing written. It then
+polls the device version for 30 s.
+
+BIOS feed: the Live Update backend (`getDriverList2/Predator PA08-I51`) still returns 30 drivers and
+an empty BIOS list. Acer's support page
+`https://www.acer.com/us-en/support/product-support/Predator_PA08-I51/downloads` embeds its full
+list as `<script id="ssr-preloaded-data">`
+(`globalDownload.hits[0]._source.global_download_details`, a JSON string): BIOS 1.05 2026-11-24
+"Updates EC version", `BIOS_Acer_1.05_A_A.zip` 13,597,612 bytes, and 1.04. The site drops a request
+without browser navigation headers (curl/Schannel and a bare .NET request stall; .NET with
+User-Agent, Accept, Accept-Language and Sec-Fetch headers answers at once). The 1.05 zip (SHA-256
+CA3B5F41...CF90E43) holds one 7-Zip SFX `F7V_V1_05.exe` (SHA-256 9DD3F8E8...BCBCBC), Authenticode
+signed by QUANTA COMPUTER INC. Windows Update separately offers "Insyde Software Firmware Driver
+Update (1.0.5.0)" for the same ESRT resource, uninstalled as a driver package although the firmware
+already reports 1.0.5.0.
+
+Change: `HandheldFirmware.ProviderFor` returns `AcerFirmwareProvider` for both Atlas definitions. It
+compares the SMBIOS BIOS with the page's newest BIOS (vendor installer) and the controller release
+with the manifest (direct flash through `AcerJieLiDfu`, only on the XInput FFA0:0001 lane). A
+manifest newer than the releases the command lane admits carries a note that controller features may
+stay passive. The consumer ships the engine. Remaining: an attended controller flash (same 1.05
+image or a future release) and a BIOS install started by WSGM; neither has run.
+
+## Controller mode lane enumerated after start, 2026-12-18
+
+WSGM issue #298 (Atlas 8, WSGM 3.2.1, no log attached): after a shutdown and cold boot the OEM buttons
+did not open WSGM's panels until the handheld was restarted. Source review only. A cold boot with Fast
+Startup can reach logon before the controller's USB composite has enumerated. `AcerControllerModeService`
+then found no command lane, logged the collections present and became
+`Passive(PrerequisiteMissing)`. The engine's 10 s observation reconnected only the touch and OEM readers
+and the controller service supervised its own reconnect, so the mode service stayed passive for the
+whole cycle: the controller kept its own XInput/Macro pair, and the rear keys sent no 9A reports. The
+Guide (9E) and QAM (0088) reports this source reads do not depend on that mode in the captures above,
+so this explains the rear keys and Combination routing; whether it fully explains the reported front
+buttons needs a log from the affected unit.
+
+Change: a mode service that was passive only because the lane was missing checks for the lane on each
+periodic observation, up to 18 passes (about three minutes). The check opens and closes the shared
+lease without logging. When the lane is there, the engine releases and acquires the service through the
+normal path before the input readers reconnect, so the original pair is journaled before command 24 as
+on any start. Nothing was dispatched by the passive start, so this is the first attempt and not a retry
+of an uncertain write. A lane that appears and vanishes again keeps the remaining budget; a host start,
+resume or controller re-enable begins a new wait. One line records the arrival and one the end of an
+unsuccessful wait. Fixtures cover the late arrival, the bounded wait and the engine's observation path.
+Unverified on hardware: a cold boot of an affected unit has not been run, and acer-lighting, which uses
+the same lane, still stays passive for such a cycle.
+
 ## Quiet firmware mode in standby, 2026-11-18
 
 The PA08-I51 maintainer reported louder fans in standby after the scoped power handoff. WSGM's 11:04

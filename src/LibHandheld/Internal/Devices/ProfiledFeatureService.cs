@@ -20,6 +20,26 @@ internal abstract class ProfiledFeatureService(string serviceId) : DeviceService
     internal virtual bool DescriptorsChanged => false;
     internal abstract override IReadOnlyList<CapabilityState> States { get; }
 
+    /// <summary>
+    ///     Whether the service is Passive only because its endpoint had not enumerated when it was acquired,
+    ///     and it is still waiting for that endpoint.
+    /// </summary>
+    /// <remarks>
+    ///     A cold boot can reach logon before USB enumeration finishes. Such a passive start dispatched
+    ///     nothing, so acquiring once the endpoint appears is the first attempt, not a retry of an
+    ///     uncertain write.
+    /// </remarks>
+    internal virtual bool AwaitsLateArrival => false;
+
+    /// <summary>Checks once per observation pass whether the awaited endpoint has appeared.</summary>
+    /// <param name="token">Cancels the check.</param>
+    /// <returns>True when the engine should release and acquire the service now.</returns>
+    /// <remarks>Opens no lasting handle and writes nothing; the waiting budget is owned by the service.</remarks>
+    internal virtual ValueTask<bool> LateArrivalAsync(CancellationToken token)
+    {
+        return ValueTask.FromResult(false);
+    }
+
     internal virtual void AcknowledgeDescriptors()
     {
     }

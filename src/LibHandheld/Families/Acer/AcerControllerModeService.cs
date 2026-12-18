@@ -18,6 +18,13 @@ internal sealed class AcerControllerModeService(ProfiledFeatureContext context,
     IAcerLease<IAcerControllerModeTransport> lane) : ProfiledFeatureService("acer-controller-mode")
 {
     private static readonly AcerControllerMode Managed = new(Gamepad: 1, RearKeys: 1);
+
+    /// <summary>Observation passes, about ten seconds apart, that a passive start waits for a late lane.</summary>
+    /// <remarks>A cold boot with Fast Startup can reach logon before the controller has enumerated.</remarks>
+    internal const int LateLaneChecks = 18;
+
+    private int _lateLaneChecks;
+    private bool _lateLaneArrived;
     private IAcerControllerModeTransport? _transport;
 
     /// <summary>Creates the service over its own command lane, for fixtures and standalone use.</summary>
@@ -31,6 +38,42 @@ internal sealed class AcerControllerModeService(ProfiledFeatureContext context,
     internal override IReadOnlyList<CapabilityDescriptor> Descriptors => [];
     internal override IReadOnlyList<CapabilityState> States => [];
 
+    /// <inheritdoc />
+    internal override bool AwaitsLateArrival => State == DeviceServiceState.Passive && _lateLaneChecks > 0;
+
+    /// <inheritdoc />
+    /// <remarks>
+    ///     Opening the lease enumerates the vendor's collections without logging; a found lane is closed
+    ///     again at once and acquisition opens it through the normal path. One line marks the arrival, and
+    ///     one the end of the wait.
+    /// </remarks>
+    internal override async ValueTask<bool> LateArrivalAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (_lateLaneChecks <= 0)
+        {
+            return false;
+        }
+
+        _lateLaneChecks--;
+        if (lane.Acquire() is null)
+        {
+            if (_lateLaneChecks == 0)
+            {
+                DeviceTrace.Write(DeviceTraceLevel.Warn, ServiceId,
+                    "The command lane did not appear after start; rear keys stay in the controller's own mode until the next start.");
+            }
+
+            return false;
+        }
+
+        await lane.ReleaseAsync().ConfigureAwait(false);
+        _lateLaneArrived = true;
+        DeviceTrace.Write(DeviceTraceLevel.Info, ServiceId,
+            "The command lane appeared after start; acquiring the managed controller mode.");
+        return true;
+    }
+
     /// <summary>Reconciles any pending mode change, snapshots the actual pair and selects managed reporting if needed.</summary>
     /// <remarks>
     ///     An unresolved previous mutation prevents a new dispatch. The snapshot getter is necessary
@@ -41,9 +84,18 @@ internal sealed class AcerControllerModeService(ProfiledFeatureContext context,
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        // A lane that arrived late keeps the remaining budget, so a lane that keeps vanishing cannot
+        // restart the wait indefinitely.
+        var lateArrival = _lateLaneArrived;
+        _lateLaneArrived = false;
         _transport = lane.Acquire();
         if (_transport is null)
         {
+            if (!lateArrival)
+            {
+                _lateLaneChecks = LateLaneChecks;
+            }
+
             // A firmware update or a mode Acer's software selected (Desktop, Offline) changes the product or
             // release this lane admits; the log has to show which, because a tester can only send wsgm.log.
             DeviceTrace.Write(DeviceTraceLevel.Warn, ServiceId,
@@ -52,6 +104,7 @@ internal sealed class AcerControllerModeService(ProfiledFeatureContext context,
             return Set(DeviceServiceState.Passive, Missing("The measured Atlas controller mode lane is unavailable."));
         }
 
+        _lateLaneChecks = 0;
         await context.Journal.ReconcileAsync<AcerControllerMode>(ServiceId, context.Firmware, RestoreAsync, token)
             .ConfigureAwait(false);
         if (context.Journal.HasUnrestoredMutation(ServiceId))
