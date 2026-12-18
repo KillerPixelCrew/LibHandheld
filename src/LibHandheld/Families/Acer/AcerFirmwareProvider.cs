@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using LibHandheld.Contracts;
 using LibHandheld.Internal.Windows;
 
@@ -73,32 +74,56 @@ internal sealed class AcerFirmwareProvider(DeviceIdentitySnapshot identity) : IH
 
     private async Task<FirmwareStatus> CheckBiosAsync(HttpClient http, CancellationToken cancellationToken)
     {
-        const string name = "BIOS and EC";
-        var installed = AcerFirmwareCatalog.BiosVersion(identity.BiosVersion);
-        if (string.IsNullOrWhiteSpace(identity.SystemProduct))
-        {
-            return Unknown(FirmwareComponent.SystemBios, name, installed, FirmwareInstallMethod.VendorInstaller,
-                "The system model could not be read.");
-        }
-
+        EsrtSystemFirmware? esrt = null;
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, AcerFirmwareCatalog.SupportPage(identity.SystemProduct));
-            AddBrowserHeaders(request);
-            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            var latest = AcerFirmwareCatalog.ParseNewestBios(html);
-            var note = identity.EcFirmwareVersion is { Length: > 0 } ec
-                ? $"Installed EC {ec}. Acer's installer updates the BIOS and EC at the next restart; keep the charger connected."
-                : "Acer's installer updates the BIOS and EC at the next restart; keep the charger connected.";
-            return Status(FirmwareComponent.SystemBios, name, installed, latest, FirmwareInstallMethod.VendorInstaller, note);
+            esrt = SystemFirmwareFacts.ReadSystemFirmware();
         }
-        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or System.Text.Json.JsonException
-                                       or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            return Unknown(FirmwareComponent.SystemBios, name, installed, FirmwareInstallMethod.VendorInstaller,
-                "Acer's support site could not be read: " + ex.Message);
+            // The ESRT is a cross-check only; without it SMBIOS alone is compared.
+        }
+
+        var offer = esrt is null ? Task.FromResult<string?>(null) : WindowsUpdateOfferAsync(esrt.ResourceId, cancellationToken);
+        FirmwarePackage? site = null;
+        string? siteError = null;
+        if (string.IsNullOrWhiteSpace(identity.SystemProduct))
+        {
+            siteError = "the system model could not be read";
+        }
+        else
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, AcerFirmwareCatalog.SupportPage(identity.SystemProduct));
+                AddBrowserHeaders(request);
+                using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                var html = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                site = AcerFirmwareCatalog.ParseNewestBios(html);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or System.Text.Json.JsonException
+                                           or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+            {
+                siteError = ex.Message;
+            }
+        }
+
+        return AcerFirmwareCatalog.BiosStatus(identity.BiosVersion, esrt, site, siteError,
+            await offer.ConfigureAwait(false), identity.EcFirmwareVersion);
+    }
+
+    /// <summary>Windows Update's firmware offer; a failed or slow search only drops the cross-check.</summary>
+    private static async Task<string?> WindowsUpdateOfferAsync(Guid resourceId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SystemFirmwareFacts.WindowsUpdateOfferAsync(resourceId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or COMException
+                                       or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            return null;
         }
     }
 

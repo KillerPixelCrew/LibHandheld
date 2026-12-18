@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using LibHandheld.Contracts;
+using LibHandheld.Internal.Windows;
 
 namespace LibHandheld.Families.Acer;
 
@@ -70,6 +71,87 @@ internal static partial class AcerFirmwareCatalog
         var match = VersionPattern().Match(smbios);
         return match.Success ? match.Value : null;
     }
+
+    /// <summary>The Atlas BIOS notation of a four-part firmware version: 1.0.5.0 is BIOS "1.05".</summary>
+    /// <param name="dotted">The ESRT or Windows Update version.</param>
+    /// <returns>The BIOS version, or null for a version outside that measured pattern.</returns>
+    /// <remarks>Measured once: BIOS V1.05 runs as ESRT 0x01000500 and Windows Update's Insyde 1.0.5.0.</remarks>
+    internal static string? BiosFromFirmwareVersion(string? dotted)
+    {
+        var parts = dotted?.Split('.');
+        return parts is { Length: 4 } && parts.All(part => part.Length > 0 && part.All(char.IsAsciiDigit))
+                                      && parts[1].Length == 1 && parts[2].Length == 1 && parts[3] == "0"
+            ? $"{parts[0]}.{parts[1]}{parts[2]}"
+            : null;
+    }
+
+    /// <summary>Decides the BIOS status from every source; pure, so each case is testable.</summary>
+    /// <param name="smbiosVersion">The SMBIOS BIOS text, for example <c>V1.05</c>.</param>
+    /// <param name="esrt">The ESRT system firmware, or null when unreadable.</param>
+    /// <param name="site">The newest BIOS on Acer's support page, or null when it lists none or could not be read.</param>
+    /// <param name="siteError">Why the page could not be read, or null.</param>
+    /// <param name="windowsUpdateOffer">The firmware version Windows Update offers, or null.</param>
+    /// <param name="ec">The EC version, or null.</param>
+    /// <returns>The status.</returns>
+    /// <remarks>
+    ///     When SMBIOS and the ESRT disagree the installed version is unknown and nothing is offered: an update that
+    ///     the BIOS applied but the firmware does not run (or the reverse) must not be reported as installed. A
+    ///     Windows Update offer newer than every standalone package is reported as a handoff without a package.
+    /// </remarks>
+    internal static FirmwareStatus BiosStatus(string? smbiosVersion, EsrtSystemFirmware? esrt, FirmwarePackage? site,
+        string? siteError, string? windowsUpdateOffer, string? ec)
+    {
+        const string name = "BIOS and EC";
+        var installed = BiosVersion(smbiosVersion);
+        List<string> notes = [];
+        if (ec is { Length: > 0 })
+        {
+            notes.Add($"Installed EC {ec}.");
+        }
+
+        if (esrt is { LastAttemptStatus: not 0 })
+        {
+            notes.Add($"Windows' last firmware update attempt ({BiosFromFirmwareVersion(Dotted(esrt.LastAttemptVersion))
+                                                                ?? Dotted(esrt.LastAttemptVersion)}) failed with status {esrt.LastAttemptStatus}.");
+        }
+
+        var running = esrt is null ? null : BiosFromFirmwareVersion(Dotted(esrt.Version));
+        if (installed is not null && running is not null && Compare(installed, running) != 0)
+        {
+            notes.Insert(0, $"The BIOS reports {installed} but the firmware runs {running}. Restart and check the version in "
+                            + "BIOS Setup before updating.");
+            return new FirmwareStatus(FirmwareComponent.SystemBios, name, null, site, FirmwareAvailability.Unknown,
+                FirmwareInstallMethod.VendorInstaller, string.Join(" ", notes));
+        }
+
+        var offered = BiosFromFirmwareVersion(windowsUpdateOffer);
+        if (offered is not null && Compare(offered, installed) > 0 && (site is null || Compare(offered, site.Version) > 0))
+        {
+            notes.Insert(0, $"Version {offered} is offered only through Windows Update: open Settings > Windows Update > "
+                            + "Advanced options > Optional updates and install the Insyde firmware update.");
+            return new FirmwareStatus(FirmwareComponent.SystemBios, name, installed, null,
+                FirmwareAvailability.UpdateAvailable, FirmwareInstallMethod.VendorInstaller, string.Join(" ", notes));
+        }
+
+        if (site is null)
+        {
+            notes.Insert(0, siteError is null ? "Acer's support page lists no BIOS for this model." : "Acer's support site could not be read: " + siteError);
+            return new FirmwareStatus(FirmwareComponent.SystemBios, name, installed, null, FirmwareAvailability.Unknown,
+                FirmwareInstallMethod.VendorInstaller, string.Join(" ", notes));
+        }
+
+        notes.Add("Acer's installer updates the BIOS and EC at the next restart; keep the charger connected.");
+        var availability = Compare(site.Version, installed) switch
+        {
+            > 0 => FirmwareAvailability.UpdateAvailable,
+            <= 0 => FirmwareAvailability.UpToDate,
+            null => FirmwareAvailability.Unknown
+        };
+        return new FirmwareStatus(FirmwareComponent.SystemBios, name, installed, site, availability,
+            FirmwareInstallMethod.VendorInstaller, string.Join(" ", notes));
+    }
+
+    private static string Dotted(uint version) => SystemFirmwareFacts.Dotted(version);
 
     /// <summary>Compares two dotted versions numerically.</summary>
     /// <returns>Negative, zero or positive; null when either is not a version.</returns>
