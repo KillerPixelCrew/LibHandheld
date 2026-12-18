@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using LibHandheld.Contracts;
 using LibHandheld.Internal.Capabilities;
 using LibHandheld.Internal.Devices;
@@ -104,6 +105,7 @@ internal sealed class AcerControllerModeService(ProfiledFeatureContext context,
             return Set(DeviceServiceState.Passive, Missing("The measured Atlas controller mode lane is unavailable."));
         }
 
+        var remainingChecks = lateArrival ? _lateLaneChecks : LateLaneChecks;
         _lateLaneChecks = 0;
         await context.Journal.ReconcileAsync<AcerControllerMode>(ServiceId, context.Firmware, RestoreAsync, token)
             .ConfigureAwait(false);
@@ -113,7 +115,26 @@ internal sealed class AcerControllerModeService(ProfiledFeatureContext context,
         }
 
         // The original topology/mode is recovery data. It is never inferred from a user profile.
-        var original = await _transport.ReadModeAsync(token).ConfigureAwait(false);
+        AcerControllerMode original;
+        try
+        {
+            original = await _transport.ReadModeAsync(token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when ((exception is TimeoutException or IOException or Win32Exception)
+                                          && !token.IsCancellationRequested)
+        {
+            // Just after power-on the lane enumerates before the controller answers query 26 (three
+            // resumes from hibernation on a PA08-I51, 2026-11-18 to 11-24). Only the query was sent and
+            // nothing is journaled, so the lane is closed and waited for like one that had not
+            // enumerated; the next acquisition asks again and writes for the first time.
+            await DisposeAsync().ConfigureAwait(false);
+            _lateLaneChecks = remainingChecks;
+            DeviceTrace.Write(DeviceTraceLevel.Warn, ServiceId, _lateLaneChecks > 0
+                ? $"The command lane did not answer the mode query ({exception.Message}); asking again on a later observation."
+                : $"The command lane did not answer the mode query ({exception.Message}); rear keys stay in the controller's own mode until the next start.");
+            return Set(DeviceServiceState.Passive, Missing("The Atlas controller did not answer its mode query."));
+        }
+
         if (original != Managed)
         {
             await context.Journal.BeginAsync(ServiceId, context.Firmware, original, token).ConfigureAwait(false);

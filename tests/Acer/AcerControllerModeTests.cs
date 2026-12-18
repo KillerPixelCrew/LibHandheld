@@ -1,6 +1,7 @@
 using LibHandheld.Families.Acer;
 using LibHandheld.Internal.Devices;
 using LibHandheld.Internal.Runtime;
+using LibHandheld.Internal.Windows;
 using LibHandheld.Testing;
 
 namespace LibHandheld.Tests.Acer;
@@ -210,6 +211,86 @@ public sealed class AcerControllerModeTests
     }
 
     [Fact]
+    public async Task ALaneThatDoesNotAnswerAtStartIsAskedAgainAndWrittenOnlyOnce()
+    {
+        using var directory = new TemporaryDirectory();
+        var context = Context(directory.Root);
+        var transport = new FixtureMode { UnansweredReads = 2 };
+        var service = new AcerControllerModeService(context, () => transport);
+        var cycle = Cycle(context);
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        Assert.Equal(DeviceServiceState.Passive, service.State);
+        Assert.True(service.AwaitsLateArrival);
+        Assert.True(transport.Disposed);
+        Assert.Equal(0, transport.Writes);
+        Assert.Empty(context.Journal.OutstandingEntries);
+
+        // Still booting on the next observation: the remaining wait is kept, not restarted.
+        Assert.True(await service.LateArrivalAsync(CancellationToken.None));
+        service.ApplyResult(await service.ReleaseAsync(cycle, CancellationToken.None));
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        Assert.Equal(DeviceServiceState.Passive, service.State);
+        Assert.True(service.AwaitsLateArrival);
+        Assert.Equal(0, transport.Writes);
+
+        Assert.True(await service.LateArrivalAsync(CancellationToken.None));
+        service.ApplyResult(await service.ReleaseAsync(cycle, CancellationToken.None));
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        Assert.Equal(DeviceServiceState.Owned, service.State);
+        Assert.False(service.AwaitsLateArrival);
+        Assert.Equal(1, transport.Writes);
+        Assert.Equal(new AcerControllerMode(Gamepad: 1, RearKeys: 1), transport.Mode);
+        Assert.Equal(new AcerControllerMode(Gamepad: 1, RearKeys: 0),
+            context.Journal.OriginalStateFor<AcerControllerMode>(service.ServiceId));
+    }
+
+    [Fact]
+    public async Task AnUnansweredLaneIsAskedAtMostForTheBoundedWait()
+    {
+        using var directory = new TemporaryDirectory();
+        var context = Context(directory.Root);
+        var transport = new FixtureMode { UnansweredReads = int.MaxValue };
+        var service = new AcerControllerModeService(context, () => transport);
+        var cycle = Cycle(context);
+        service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+        var attempts = 1;
+        while (service.AwaitsLateArrival)
+        {
+            Assert.True(await service.LateArrivalAsync(CancellationToken.None));
+            service.ApplyResult(await service.ReleaseAsync(cycle, CancellationToken.None));
+            service.ApplyResult(await service.AcquireAsync(cycle, CancellationToken.None));
+            attempts++;
+        }
+
+        Assert.Equal(AcerControllerModeService.LateLaneChecks + 1, attempts);
+        Assert.Equal(DeviceServiceState.Passive, service.State);
+        Assert.Equal(0, transport.Writes);
+    }
+
+    [Fact]
+    public async Task ADInputSourceDisconnectsWhenItsCollectionLeavesBeforeAReaderAttached()
+    {
+        var dinput = new HidCollection
+        {
+            DevicePath = @"\\?\hid#vid_0502&pid_f90a", InstancePath = @"HID\VID_0502&PID_F90A\1",
+            VendorId = 0x0502, ProductId = 0xF90A, ReleaseNumber = 0x0105, UsagePage = 1, Usage = 5,
+            InputLength = 64, OutputLength = 32, FeatureLength = 0, PhysicalLocation = "PCIROOT(0)#USB(1)"
+        };
+        HidCollection? present = dinput;
+        var edges = new List<(string Id, bool Down)>();
+        await using var source = new AcerButtonSource(() => present);
+        Assert.True(await source.StartAsync((id, _, down) => edges.Add((id, down)), CancellationToken.None));
+        Assert.True(source.IsConnected);
+        source.OnUsages([13]);
+        Assert.Equal(new[] { ("guide", true) }, edges);
+
+        // The mode service switched the pad to XInput and no controller reader ever opened the
+        // DInput collection, so nothing reports its loss; the engine must still reconnect the source.
+        present = null;
+        Assert.False(source.IsConnected);
+    }
+
+    [Fact]
     public void ModePacketsDoNotContainProfileOrOtherFeatureWrites()
     {
         Assert.Equal("0F00003C26", Convert.ToHexString(AcerControllerTransport.ModePacket().AsSpan(0, 5)));
@@ -259,8 +340,19 @@ public sealed class AcerControllerModeTests
         public bool Disposed { get; private set; }
         public bool LoseWriteCompletion { get; set; }
         public bool IgnoreWrites { get; set; }
+        public int UnansweredReads { get; set; }
 
-        public ValueTask<AcerControllerMode> ReadModeAsync(CancellationToken token) => ValueTask.FromResult(Mode);
+        public ValueTask<AcerControllerMode> ReadModeAsync(CancellationToken token)
+        {
+            if (UnansweredReads > 0)
+            {
+                UnansweredReads--;
+                return ValueTask.FromException<AcerControllerMode>(
+                    new TimeoutException("No matching HID reply arrived within 1000 ms."));
+            }
+
+            return ValueTask.FromResult(Mode);
+        }
 
         public ValueTask WriteModeAsync(AcerControllerMode mode, CancellationToken token)
         {

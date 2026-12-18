@@ -21,10 +21,23 @@ internal sealed class AcerButtonSource : IProfiledOemSource, IHidButtonObserver,
 {
     private readonly HidReportSource _vendor = new();
     private readonly HidReportSource _qam = new();
+    private readonly Func<HidCollection?> _findDInput;
     private AcerButtonState? _state;
     // DInput mode: edges come from the controller's HID reader through OnUsages, not a reader of ours.
     private volatile bool _dinput;
     private volatile bool _hidLost;
+
+    public AcerButtonSource()
+        : this(FindDInput)
+    {
+    }
+
+    /// <summary>Creates the source over a DInput collection lookup, for fixtures.</summary>
+    /// <param name="findDInput">Returns the exact DInput gamepad collection while it is present.</param>
+    internal AcerButtonSource(Func<HidCollection?> findDInput)
+    {
+        _findDInput = findDInput;
+    }
 
     /// <summary>Semantic front/rear controls; action assignments and companion-app suppression belong to the host.</summary>
     internal static IReadOnlyList<OemControlDescriptor> Controls { get; } =
@@ -39,16 +52,24 @@ internal sealed class AcerButtonSource : IProfiledOemSource, IHidButtonObserver,
         }.Select(control => CapabilityDescriptors.OemControl(control.Item1, control.Item2, control.Item4,
             button: control.Item3)).ToArray();
 
-    public bool IsConnected => _dinput ? !_hidLost : _vendor.IsConnected && _qam.IsConnected;
+    /// <remarks>
+    ///     In DInput mode the source opens nothing of its own, so it is connected only while its DInput
+    ///     collection is still present and the controller's reader has not reported it lost. The mode
+    ///     service, acquired just before this source, switches a DInput pad to XInput; when the DInput
+    ///     collection is gone before the controller service attaches a reader to it, no reader ever reports
+    ///     the loss, and without the presence check Guide, QAM and the rear keys stayed dead for the cycle.
+    ///     The engine reads this on its periodic observation, not per report.
+    /// </remarks>
+    public bool IsConnected => _dinput
+        ? !_hidLost && _findDInput() is not null
+        : _vendor.IsConnected && _qam.IsConnected;
 
     /// <summary>Opens one exact vendor/QAM pair and starts allocation-free report handlers for their measured lengths.</summary>
     /// <remarks>Absent/ambiguous or mismatched locations return false. Partial startup tears down both readers and held edges.</remarks>
     public async ValueTask<bool> StartAsync(Action<string, CanonicalButtons, bool> publish, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var dinput = HidDevices.Unique(HidDevices.Enumerate(0x0502, [0xF90A]),
-            item => item is { ReleaseNumber: 0x0100 or 0x0105, UsagePage: 1, Usage: 5, InputLength: 64, OutputLength: 32 });
-        if (dinput is not null)
+        if (_findDInput() is not null)
         {
             // The controller's HID reader already decodes every gamepad report; it hands the usages to
             // OnUsages instead of this source opening the collection a second time.
@@ -144,6 +165,13 @@ internal sealed class AcerButtonSource : IProfiledOemSource, IHidButtonObserver,
     public ValueTask DisposeAsync()
     {
         return StopAsync(CancellationToken.None);
+    }
+
+    /// <summary>The exact DInput gamepad collection, when the pad is present in that mode.</summary>
+    private static HidCollection? FindDInput()
+    {
+        return HidDevices.Unique(HidDevices.Enumerate(0x0502, [0xF90A]),
+            item => item is { ReleaseNumber: 0x0100 or 0x0105, UsagePage: 1, Usage: 5, InputLength: 64, OutputLength: 32 });
     }
 }
 

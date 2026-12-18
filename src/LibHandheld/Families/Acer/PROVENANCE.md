@@ -93,6 +93,31 @@ listed (1.8.671.30). The only item dated after September is XPERI DTS 2.5.20.0 (
 Result: no LibHandheld change. Repeat this diff when Acer posts a newer Predator Sense. Files and
 scripts are in ignored `artifacts/ps-diff/` and `artifacts/ps-diff-scripts/`.
 
+## Cold-start follow-up for WSGM #298, 2026-12-18
+
+The maintainer's PA08-I51 has Fast Startup enabled (`HiberbootEnabled` 1), but its System log, which
+begins on 2026-11-13, holds no hybrid boot (Kernel-Boot 27 `BootType` 1) and no user shutdown: all
+19 full boots (`BootType` 0) followed a restart, a BIOS flash or an unexpected stop, and the 22 other
+power-ons resumed from Modern Standby's hibernation (`BootType` 2). The reported cold-boot path has
+not run on this unit, so its wsgm.log cannot confirm a cause. Every full-boot session from 3.2.0 and 3.2.1 started
+with `oem=Owned`, and the 2026-12-02 boot session logged OEM actions and Steam panel opens.
+
+Two states that a slow controller after power-on leaves for the whole cycle are now recovered:
+
+- On three hibernation resumes (2026-11-18 20:18, 11-21 07:41, 11-24 13:34, WSGM 3.1.3) the command
+  lane was present but query 26 timed out ("No matching HID reply arrived within 1000 ms") within two
+  seconds of power-on, and `acer-controller-mode` stayed Faulted. Only the query had been sent and
+  nothing was journaled, so such a start now closes the lane and joins the late-lane wait above;
+  the next observation queries again and writes for the first time. The bounded budget is shared.
+- A pad that powers on in DInput (F90A) is switched to XInput by the mode service, which acquires
+  just before the OEM source. If the source picked DInput and the collection was gone before the
+  controller service attached its HID reader, nothing ever reported the loss: Guide, QAM and the rear
+  keys stayed dead until the next start. The DInput source is now connected only while its
+  collection is present, so the engine's observation reconnects it to the vendor and QAM readers.
+
+Fixtures cover both. Neither is confirmed as the reporter's cause; that needs wsgm.log from an
+affected cold boot or an attended shutdown and power-on of a PA08-I51.
+
 ## Controller mode lane enumerated after start, 2026-12-18
 
 WSGM issue #298 (Atlas 8, WSGM 3.2.1, no log attached): after a shutdown and cold boot the OEM
