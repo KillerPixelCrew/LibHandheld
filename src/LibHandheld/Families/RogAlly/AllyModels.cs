@@ -294,6 +294,28 @@ internal static class AllyModels
             FrontKeyboardControls = XboxKeyboardFront,
             // Device Lab 2026-09-25: M1 sent F18 and M2 F17 with no table written.
             RearKeysNative = true
+        },
+        new()
+        {
+            DefinitionId = "rc74xa",
+            DisplayName = "ROG Xbox Ally X20",
+            // HC c6eb0d9 (IDevice.cs) maps RC74XA to XboxROGAllyX; HHD 0556cdd and InputPlumber 9b71708
+            // match the same board ("ROG XBOX Ally X RC74XA"). The controller is 0B05:1B4C (InputPlumber).
+            BaseboardProducts = ["RC74XA"],
+            ControllerProductIds = AllyProductIds,
+            Layout = AllyFrontLayout.Xbox,
+            // HC inherits XboxROGAllyX cTDP 15-35; HHD e27fc67 raises its floor to 7 W on this board.
+            MinimumWatts = 7,
+            MaximumWatts = 35,
+            Presets = AllyXPresets,
+            Gyro = XboxGyro,
+            Accelerometer = ClassicMotion,
+            GlyphProfileId = "rog-xbox-ally",
+            // HHD c506009: Windows Dynamic Lighting does not override Aura on this board.
+            DisableDynamicLighting = false,
+            FrontKeyboardControls = XboxKeyboardFront,
+            // Inherited from the RC73XA Device Lab run; the X20 has not been measured.
+            RearKeysNative = true
         }
     ];
 
@@ -366,7 +388,9 @@ internal static class AllyModels
         {
             0xA6 => new AllyVendorAction(left, OemPressKind.Short,
                 model.Layout is AllyFrontLayout.Xbox ? CanonicalButtons.None : CanonicalButtons.QuickAccess),
-            0x38 => new AllyVendorAction(right, OemPressKind.Short,
+            // HC c5c76d0 and HHD 820efd4/cf4e228: the X20 right button reports 0xA0 for a click and
+            // 0xA4 once for a hold. HC taps the same control for both, so neither has a release.
+            0x38 or 0xA0 or 0xA4 => new AllyVendorAction(right, OemPressKind.Short,
                 model.Layout is AllyFrontLayout.Xbox ? CanonicalButtons.QuickAccess : CanonicalButtons.Guide),
             0x93 => new AllyVendorAction(OemControlIds.Library, OemPressKind.Short,
                 model.Layout is AllyFrontLayout.Xbox ? CanonicalButtons.QuickAccess : CanonicalButtons.None),

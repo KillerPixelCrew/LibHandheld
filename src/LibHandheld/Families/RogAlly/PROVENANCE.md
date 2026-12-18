@@ -29,6 +29,7 @@ for `adjustor/drivers/asus/__init__.py`. Line numbers are those revisions'.
 | RC72L admitted for the Ally X                                                         | HHD `adjustor/core/const.py:339` (`ROG Ally X RC72L`); the earlier scaffold manifest                           |
 | Model split: Ally, Ally X, Xbox Ally, Xbox Ally X                                     | HHD `hhd/device/rog_ally/__init__.py:116-142`; HC classes `ROGAlly`, `ROGAllyX`, `XboxROGAlly`, `XboxROGAllyX` |
 | Controller USB IDs 0B05:1ABE and 0B05:1B4C                                            | HC `ROGAlly.cs:212-213`; HHD `rog_ally/base.py:29-30`                                                          |
+| RC74XA is the Xbox Ally X20, run as the Xbox Ally X                                   | See [Upstream refresh 2026-12-18](#upstream-refresh-2026-12-18)                                                |
 
 HHD matches the DMI product name by substring; HC and this package match the baseboard product
 exactly. The Xbox models' SMBIOS SKU was empty in the lab run, so the SKU is not part of the gate.
@@ -141,10 +142,11 @@ Disagreements:
   (`XboxROGAlly.cs:14, 17-31`; the public source at `c5c76d08` still has them). HHD lists 4-20 W
   (SPPT 20, FPPT 25, OC 25; `adjustor/core/const.py:292-305`), and AMD rates the Ryzen Z2 A at 15 W
   default, 6-20 W configurable. Since 2026-12-18 (LibHandheld issue #2) the Xbox Ally uses 6-20 W,
-  AMD's range, inside HHD's: the boost value is written to SPPT and FPPT together, so it cannot exceed
-  HHD's 20 W SPPT, and limits are written blind, so nothing would show the firmware clamping a 35 W
-  request. The presets are HHD's quiet, balanced and performance targets, 6/15/20 W. Until then the
-  row used HC's 5-35 W on the assumption that the BIOS clamps it; that assumption is not measured.
+  AMD's range, inside HHD's: the boost value is written to SPPT and FPPT together, so it cannot
+  exceed HHD's 20 W SPPT, and limits are written blind, so nothing would show the firmware clamping
+  a 35 W request. The presets are HHD's quiet, balanced and performance targets, 6/15/20 W. Until
+  then the row used HC's 5-35 W on the assumption that the BIOS clamps it; that assumption is not
+  measured.
 - A limit DSTS reports outside 1-80 W is unknown. The Xbox Ally X (RC73XA) reports 0 W for all three
   limits and no performance mode (tester log, 2026-09-25).
 - HHD's performance preset is 30 W on AC and 25 W on battery for the Ally and Ally X; HC uses 25 W.
@@ -212,6 +214,47 @@ models' Guide is the Xbox button, which the theme has no artwork for, so it keep
 guide glyph; the theme draws Armoury Crate there because it follows HHD's routing. All ASUS assets
 are shipped, including the mono face buttons and the alternate rear-button marks, unmodified. No
 highlight overlays are declared: their coordinates would be guesses.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+Facts were reimplemented with citation; no upstream code was copied. Nothing here has been run on an
+X20.
+
+- **Xbox Ally X20 (RC74XA).** HC
+  [c6eb0d9](https://github.com/Valkirie/HandheldCompanion/commit/c6eb0d92d7999b2855300a98e9205f4f06929e6b)
+  maps the board to `XboxROGAllyX`; HHD
+  [0556cdd](https://github.com/hhd-dev/hhd/commit/0556cdd7163c66e775b187900e25ee6c139aeaf7) and
+  InputPlumber
+  [9b71708](https://github.com/ShadowBlip/InputPlumber/commit/9b717089dadd6b2e922df0326016c815b664aa62)
+  match the same board, the latter with system vendor `ASUS` and controller 0B05:1B4C. The row
+  copies the Xbox Ally X layout, presets, axis maps, glyph profile and clock range. Its floor is 7 W
+  from HHD
+  [e27fc67](https://github.com/hhd-dev/hhd/commit/e27fc67458bf75c44c92cdf5099e64c948463048); the 35
+  W ceiling is shared by HC and HHD. HHD
+  [c506009](https://github.com/hhd-dev/hhd/commit/c5060090b540c93caa61ef384d93b99f455e2aee) drops
+  the lamp-array (Dynamic Lighting) step on this board, so the row does too.
+- **X20 right-button codes.** HC
+  [c5c76d0](https://github.com/Valkirie/HandheldCompanion/commit/c5c76d08ad41e1eec247afbe6fa8d1348ffa54a0)
+  and HHD [820efd4](https://github.com/hhd-dev/hhd/commit/820efd431c74e1c49aef75dde3f8b781720a20a1)
+  / [cf4e228](https://github.com/hhd-dev/hhd/commit/cf4e228580b9919706549d3950bf2cdb70f4e428) report
+  0xA0 for a click and 0xA4 once for a hold. Both tap the same control as 0x38, without a release,
+  as HC does.
+- **X20 wake.** HHD
+  [6f6045a](https://github.com/hhd-dev/hhd/commit/6f6045a5c07b8cdb60b6abd7e811534874b06e95) re-sends
+  gamepad mode after sleep on the X20. Suspend here already releases the controller and resume
+  reacquires it, writing the tables again, so no separate wake write was added.
+- **Not applied.** InputPlumber
+  [dbcd6c0](https://github.com/ShadowBlip/InputPlumber/commit/dbcd6c06918037f3ad406fb6e9aded4c194f7e58)
+  drives the RC73XA/RC74XA trigger motors through output report 0x0D
+  (`0F lt rt left right FF 00 EB`). The haptic contract has no trigger motors, so this is tracked as
+  a larger port. HC still matches the baseboard manufacturer `ASUSTeK COMPUTER INC.` for RC74XA
+  while InputPlumber matches system vendor `ASUS`; the X20's baseboard manufacturer needs an
+  attended reading.
 
 ## What attended evidence must confirm
 

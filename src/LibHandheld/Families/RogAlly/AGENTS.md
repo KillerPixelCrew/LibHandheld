@@ -5,7 +5,7 @@
 These instructions apply to `external/libhandheld/src/LibHandheld/Families/RogAlly/**`.
 
 This is the MIT-licensed family implementation for the ROG Ally (RC71L), Ally X (RC72LA/RC72L), Xbox Ally
-(RC73YA) and Xbox Ally X (RC73XA). It was built blind from Handheld Companion 1.3.1.6 (the decompiled
+(RC73YA), Xbox Ally X (RC73XA) and Xbox Ally X20 (RC74XA). It was built blind from Handheld Companion 1.3.1.6 (the decompiled
 Patreon build in `_ref/HandheldCompanion`) and HHD (`_ref/hhd`); nothing in it has a recorded hardware
 pass. Read the library README, `PROVENANCE.md` and the tests before changing behavior.
 

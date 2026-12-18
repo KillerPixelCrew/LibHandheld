@@ -16,6 +16,7 @@ public sealed class ProtocolTests
     [Theory]
     [InlineData("rc72la")]
     [InlineData("rc73xa")]
+    [InlineData("rc74xa")]
     public void PublishedOemControllerRolesMatchTheExistingVendorMapping(string modelId)
     {
         var model = AllyModels.ById(modelId)!;
@@ -72,6 +73,7 @@ public sealed class ProtocolTests
     [Theory]
     [InlineData("rc73ya")]
     [InlineData("rc73xa")]
+    [InlineData("rc74xa")]
     public void XboxFrontButtonsAreGuideQuickAccessAndCompanion(string definitionId)
     {
         var xbox = AllyModels.ById(definitionId)!;
@@ -97,6 +99,35 @@ public sealed class ProtocolTests
             control => Assert.False(control.CompanionApplication));
         Assert.All(controls.Where(control => control.ControlId != OemControlIds.ArmouryCrate),
             control => Assert.Equal(OemControlDefaultActionHint.None, control.DefaultActionHint));
+    }
+
+    [Theory]
+    [InlineData("rc74xa")]
+    [InlineData("rc71l")]
+    public void X20RightButtonClickAndHoldCodesTapTheSameControlAs0x38(string definitionId)
+    {
+        var model = AllyModels.ById(definitionId)!;
+        var right = AllyModels.VendorAction(model, 0x38);
+
+        // HC c5c76d0 and HHD 820efd4/cf4e228: 0xA0 is the click and 0xA4 a release-less hold notification.
+        Assert.Equal(right, AllyModels.VendorAction(model, 0xA0));
+        Assert.Equal(right, AllyModels.VendorAction(model, 0xA4));
+        Assert.Equal(OemControlEdge.Pressed, AllyModels.VendorAction(model, 0xA4)!.Value.Edge);
+    }
+
+    [Fact]
+    public void X20InheritsTheXboxAllyXProfileWithoutTheLampArrayStep()
+    {
+        var x20 = AllyModels.ById("rc74xa")!;
+        var xboxAllyX = AllyModels.ById("rc73xa")!;
+
+        Assert.Equal(AllyFrontLayout.Xbox, x20.Layout);
+        Assert.Equal(xboxAllyX.Gyro, x20.Gyro);
+        Assert.Equal(xboxAllyX.Accelerometer, x20.Accelerometer);
+        Assert.Equal(xboxAllyX.GlyphProfileId, x20.GlyphProfileId);
+        Assert.True(xboxAllyX.DisableDynamicLighting);
+        Assert.False(x20.DisableDynamicLighting);
+        Assert.False(AllyModels.Definitions.Single(definition => definition.Id == "rc74xa").HardwareVerified);
     }
 
     [Fact]
@@ -333,6 +364,7 @@ public sealed class ProtocolTests
     [InlineData("rc71l", 5, 30, new[] { 10, 15, 25 })]
     [InlineData("rc72la", 5, 30, new[] { 13, 17, 25 })]
     [InlineData("rc73xa", 5, 35, new[] { 13, 17, 25 })]
+    [InlineData("rc74xa", 7, 35, new[] { 13, 17, 25 })]
     public void OtherAllyModelsKeepTheirEnvelopes(string definitionId, int minimum, int maximum, int[] presets)
     {
         var model = AllyModels.ById(definitionId)!;

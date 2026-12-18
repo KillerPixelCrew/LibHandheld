@@ -104,6 +104,8 @@ internal static class ProcessorClockLimits
             "rc72la" => (100, 2700),
             "rc73xa" => (100, 2900),
             "rc73ya" => (100, 1800),
+            // HC c6eb0d9 runs RC74XA as XboxROGAllyX and inherits its clock range.
+            "rc74xa" => (100, 2900),
             "steam-machine" => (800, 2800),
             "steamdeck-lcd" => (200, 2500),
             "steamdeck-oled" => (200, 2500),

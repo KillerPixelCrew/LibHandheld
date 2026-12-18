@@ -11,6 +11,7 @@ public sealed class DetectionTests
     [InlineData("RC73YA", "rc73ya")]
     [InlineData("RC73XA", "rc73xa")]
     [InlineData(" rc73xa ", "rc73xa")]
+    [InlineData("RC74XA", "rc74xa")]
     public void EachAllyBoardMatchesItsOwnDefinition(string product, string definition)
     {
         var result = AllyModels.Match(Context("ASUSTeK COMPUTER INC.", product));
@@ -41,7 +42,7 @@ public sealed class DetectionTests
         var boards = AllyModels.All.SelectMany(model => model.BaseboardProducts).ToArray();
 
         Assert.Equal(boards.Length, boards.Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.Equal(["RC71L", "RC72LA", "RC72L", "RC73YA", "RC73XA"], boards);
+        Assert.Equal(["RC71L", "RC72LA", "RC72L", "RC73YA", "RC73XA", "RC74XA"], boards);
         Assert.Equal(AllyModels.All.Count, AllyModels.All.Select(model => model.DefinitionId).Distinct().Count());
     }
 

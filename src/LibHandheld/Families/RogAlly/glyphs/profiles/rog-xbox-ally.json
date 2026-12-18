@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "profileId": "rog-xbox-ally",
-  "displayName": "ASUS ROG Xbox Ally and ROG Xbox Ally X",
-  "revision": 3,
-  "exactDeviceIds": ["rc73xa", "rc73ya"],
+  "displayName": "ASUS ROG Xbox Ally, ROG Xbox Ally X and ROG Xbox Ally X20",
+  "revision": 4,
+  "exactDeviceIds": ["rc73xa", "rc73ya", "rc74xa"],
   "sourceRevision": "handheld-controller-glyphs-46792aadf3b1-hc-a250b19a4b7e",
   "noticePath": "THIRD_PARTY_NOTICES.md",
   "assets": [
