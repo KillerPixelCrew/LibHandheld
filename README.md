@@ -33,8 +33,8 @@ metadata rather than assuming every handheld has the same hardware or firmware f
 
 ## Device support
 
-The library contains **115 exact model definitions** across Acer, AYANEO, AYN, GPD, Legion Go, MSI
-Claw, ONEXPLAYER/AOKZOE, ROG Ally, Valve, Zotac and other supported models, with **107 glyph
+The library contains **117 exact model definitions** across Acer, AYANEO, AYN, GPD, Legion Go, MSI
+Claw, ONEXPLAYER/AOKZOE, ROG Ally, Valve, Zotac and other supported models, with **109 glyph
 profiles**.
 
 The MSI Claw 8 A2VM and ROG Xbox Ally X have attended hardware evidence. The Acer Predator Atlas 8

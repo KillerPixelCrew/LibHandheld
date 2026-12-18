@@ -106,7 +106,12 @@ internal static class GenericModels
         Hhd("gpd-g1622-01-l", "GPD G1622-01-L", "hhd:power:G1622-01-L", "G1622-01-L", 8, 25),
         Hhd("gpd-g1622-01", "GPD G1622-01", "hhd:power:G1622-01", "G1622-01", 8, 25),
         Hhd("gpd-g1628-04-l", "GPD G1628-04-L", "hhd:power:G1628-04-L", "G1628-04-L", 8, 25),
-        Hhd("gpd-g1628-04", "GPD G1628-04", "hhd:power:G1628-04", "G1628-04", 8, 25)
+        Hhd("gpd-g1628-04", "GPD G1628-04", "hhd:power:G1628-04", "G1628-04", 8, 25),
+        // HHD 3d59160/24c58b1 unified/const.py: GPD WIN Max 3 product G1638-01 uses DPTC profiles 20/40/80 W;
+        // HHD f7de013 names the product. Power only: its controller is not inferred from this record.
+        Hhd("gpd-g1638-01", "GPD WIN Max 3 (G1638-01)", "hhd:power:G1638-01", "G1638-01", 20, 80),
+        // HHD 8436dc6 unified/const.py: KONKR FIT uses the 8/15/25 W handheld DPTC profiles. Power only.
+        Hhd("ayaneo-konkr-fit", "KONKR FIT", "hhd:power:KONKR FIT", "KONKR FIT", 8, 25)
     ]);
 
     internal static ProfiledDeviceModel? Match(DeviceIdentitySnapshot identity)

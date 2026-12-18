@@ -46,6 +46,23 @@ public sealed class GenericModelsTests
         }));
     }
 
+    [Theory]
+    [InlineData("G1638-01", "gpd-g1638-01", 20, 80)]
+    [InlineData(" konkr fit ", "ayaneo-konkr-fit", 8, 25)]
+    public void HhdPowerOnlyProductsKeepTheirDptcRangeAndNoController(string product, string expected, int minimum,
+        int maximum)
+    {
+        var profile = GenericModels.Match(new DeviceIdentitySnapshot
+            { SystemManufacturer = "Any", SystemProduct = product, ProcessorName = "AMD Ryzen" });
+
+        Assert.Equal(expected, profile?.Definition.Id);
+        Assert.Equal((minimum, maximum), (profile!.MinimumWatts, profile.MaximumWatts));
+        Assert.False(profile.Definition.HasController);
+        Assert.False(profile.Definition.HardwareVerified);
+        Assert.Null(profile.Controller);
+        Assert.Null(GenericModels.Match(new DeviceIdentitySnapshot { SystemProduct = product.Trim() + "-L" }));
+    }
+
     [Fact]
     public void TecnoUsesMsbNumberedHhdBitsAndLokiDutyUsesIts128StepScale()
     {

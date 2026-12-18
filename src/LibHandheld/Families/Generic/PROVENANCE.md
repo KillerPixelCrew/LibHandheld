@@ -35,9 +35,10 @@ Cross-check / HHD-only source: HHD `a87fb308f9f14d4a78ef3cb0b8515827459f8466`.
   use their documented controller, motion and keyboard sources.
 - `src/adjustor/drivers/unified/const.py`: GZ302 board power profile, and G1617-02-L / G1622-01[-L]
   / G1628-04[-L] product power selectors. These additional GPD records are CPU-power-only
-  definitions; no HID features are inferred from their marketing names.
+  definitions; no HID features are inferred from their marketing names. The GPD WIN Max 3 (G1638-01)
+  and KONKR FIT records come from the 2026-12-18 refresh below.
 
-This family contains 16 exact profiles. HC exact selectors precede HHD aliases in the registry; the
+This family contains 18 exact profiles. HC exact selectors precede HHD aliases in the registry; the
 11 broad vendor/CPU fallback definitions are excluded by exact-identity policy. Every runtime
 profile binds to the current supplied manufacturer, product and CPU identity before any native
 resource is acquired. Hardware readiness and observations come from the actual transport;
@@ -81,3 +82,37 @@ write, those settings remain unknown. Normal-module power masks use HHD's explic
 defaults for fields not yet authored; these are desired settings, not observed originals. Persistent
 settings stay on the device at shutdown. Packet/lifecycle test sources use injected endpoints and do
 not establish hardware acceptance.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+HC has no change to the AYN, Minisforum or generic ASUS devices since a250b19.
+
+- **GPD WIN Max 3 (G1638-01).** HHD
+  [f7de013](https://github.com/hhd-dev/hhd/commit/f7de0134cfc4ec315014e1ad16843e0d65864de0) adds the
+  product, and
+  [3d59160](https://github.com/hhd-dev/hhd/commit/3d59160f7d1f9500bb277dc41aa1a2d158cb0cab) /
+  [24c58b1](https://github.com/hhd-dev/hhd/commit/24c58b1dc1d838904f4110d4f48d8da3c5e5badd) give it
+  DPTC profiles of 20, 40 and 80 W. It is a power-only record with that 20-80 W range, like the
+  other HHD GPD power records.
+- **KONKR FIT.** HHD
+  [8436dc6](https://github.com/hhd-dev/hhd/commit/8436dc694eec660c76927035a827c9810d1cf8ed) maps
+  product `KONKR FIT` to the 8/15/25 W handheld DPTC profiles. It is a power-only record with that
+  range; its AYANEO 3 style button mapping is evdev data and is not inferred.
+- Both records are hardware-unverified and do not claim a controller, fan or lighting.
+
+Not applied, tracked in the [refresh summary](../../../../docs/upstream-refresh-2026-12-18.md): the
+ADVAN X-PLAY (board `ARP31B-070P2-XCL`, controller 2F24:0135, report 0x03 byte 9 bits for Game
+Assistant, M1 and M2; HHD
+[e012b7d](https://github.com/hhd-dev/hhd/commit/e012b7da81273e6a615c1819d74e1ebeecd9947f),
+[fd72e75](https://github.com/hhd-dev/hhd/commit/fd72e7550e4f13b98678b63566d5d51f00f2464f)) because
+its Windows SMBIOS manufacturer is unknown, and the WIN Max 3 MODE button on 2F24:0137 report 0x15
+(HHD [af61252](https://github.com/hhd-dev/hhd/commit/af6125215825ba23368f2c788e2d17703cc9b880)),
+which needs a Windows capture of its report framing. HHD
+[7111e8e](https://github.com/hhd-dev/hhd/commit/7111e8e4795eb5789e81ff83ae86b757f5ea2dc0) records
+the F21-F24 keys an AYANEO 2S sends with the SuiPlay BIOS; which SMBIOS product that unit reports is
+unknown.
