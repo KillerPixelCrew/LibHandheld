@@ -56,7 +56,7 @@ internal sealed partial class ClawDeviceEngine
             }
         }
 
-        // Keeps Intel's policy service off while a direct path is selected; it logs its own failures.
+        // Keeps Intel's policy service off on PawnIO and IPF's request in place on IPF; it logs its own failures.
         if (_direct is { State: DeviceServiceState.Owned } direct)
         {
             await direct.RefreshAsync(cancellationToken).ConfigureAwait(false);

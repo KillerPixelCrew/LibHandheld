@@ -75,10 +75,10 @@ internal sealed partial class ProfiledPowerService(
         }
     }
 
+    /// <summary>The shared Intel pass on Intel models (see <see cref="IntelPowerPaths.RefreshAsync" />).</summary>
     internal override ValueTask RefreshAsync(CancellationToken token)
     {
-        _paths?.Refresh();
-        return ValueTask.CompletedTask;
+        return _paths?.RefreshAsync(token) ?? ValueTask.CompletedTask;
     }
 
     public override async ValueTask<DeviceServiceResult> AcquireAsync(DeviceCycleContext<ProfiledCycleIdentity> context,

@@ -185,6 +185,23 @@ client's value therefore applies only while it is the lowest, including IPF's ow
 Closing the session withdraws the client's requests and IPF recomputes; that is the only release
 available to the elevated role.
 
+Requests live in the participant's arbitration context. When IPF destroys the TCPU participant,
+`EsifArbCtx_Destroy` frees every client's request, and the participant it creates again starts with
+none (`EsifArbCtx_Create`); IPF applies nothing again for the client. Destroying the app drops its
+requests as well (`EsifArbMgr_RemoveApp`). After a wake on 2026-11-29 the Atlas 7 logged TCPU
+destroyed and created again 13 times within 12 s on a session that stayed open, so a client has to
+send its request again once the participant settles. `IntelPowerPaths.RefreshAsync`, which every
+Intel power owner runs on its periodic pass (Acer, the MSI Claw's direct path and the profiled Intel
+models), does that: once, 2 s after the last change, on the live session and within 3 s. A session
+the server closed is not reopened on that pass, because opening one can wait 30 s for ipfsvc and the
+AppCreate callback under the command gate; the pair is forgotten and the next power command opens a
+session.
+
+A `GET_RAPL_POWER_LIMIT` appears to reach the participant without arbitration, so it should report
+the limit actually applied rather than the client's own request. That is read from the source and
+not yet confirmed on hardware. LibHandheld logs it once after the first write of each acquisition
+and after every re-send, and warns when it is more than 1 W below the request.
+
 Measured on the Atlas: a 30/50 W request moved MCHBAR 0x59A0 from 45/65 to 30/50 W while MSR 0x610
 stayed 45/65 W; after disconnect IPF chose 45/86 W. With 45/45 W requested, MCHBAR held 45/45 W for
 four minutes of OCCT at 99-100 C, while the EC firmware path had been lowered to 35 W in that

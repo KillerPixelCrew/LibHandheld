@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using LibHandheld.Internal.Runtime;
@@ -12,6 +13,19 @@ internal interface IIntelIpfSession : IDisposable
 {
     /// <summary>Whether the server still holds the session: its pump is running and it has not destroyed the app.</summary>
     bool Alive { get; }
+
+    /// <summary>
+    ///     How many times, since the session opened, IPF has created the TCPU package domain again or
+    ///     destroyed the app.
+    /// </summary>
+    /// <remarks>
+    ///     IPF keeps each client's RAPL request in the participant's arbitration context and frees it with
+    ///     the participant (esif_uf_arbmgr.c), so a request written before a change is no longer held.
+    /// </remarks>
+    long DomainGeneration { get; }
+
+    /// <summary>How long ago IPF last created or destroyed the TCPU participant or domain, or the app.</summary>
+    TimeSpan SinceDomainChange { get; }
 
     /// <summary>Reads PL1/PL2 as IPF reports them, in watts.</summary>
     CpuPowerLimits ReadLimits();
@@ -74,6 +88,9 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
     // IPF ends a connection whose app name is still registered, and a closing session's name stays
     // registered until its asynchronous stop has run, so every connection gets its own name.
     private static int _connectionCount;
+
+    // Sessions this process holds open, logged at each open and close.
+    private static int _openSessions;
     private readonly string _appName = $"WSGM{Environment.ProcessId:X}N{Interlocked.Increment(ref _connectionCount)}";
     private IntPtr _library;
     private byte* _iface;
@@ -90,6 +107,8 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
     private volatile bool _created;
     private volatile bool _destroyed;
     private volatile bool _open;
+    private long _domainGeneration;
+    private long _domainChangedAt = Stopwatch.GetTimestamp();
     private ulong _esifHandle;
     private IntPtr _primitive;
     private ulong _cpu;
@@ -106,6 +125,10 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
     }
 
     public bool Alive => _pump is { IsAlive: true } && !_destroyed;
+
+    public long DomainGeneration => Interlocked.Read(ref _domainGeneration);
+
+    public TimeSpan SinceDomainChange => Stopwatch.GetElapsedTime(Interlocked.Read(ref _domainChangedAt));
 
     internal static bool ReportsUndervoltProtection(CancellationToken token)
     {
@@ -190,6 +213,12 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
             }
 
             _disposed = true;
+            if (_open)
+            {
+                var open = Interlocked.Decrement(ref _openSessions);
+                DeviceTrace.Info("ipf", $"IPF session {_appName} closed; {open} still open.");
+            }
+
             try
             {
                 var fn = _iface is null ? null : (IntPtr*)(_iface + IpcFunctions);
@@ -296,7 +325,9 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
         }
 
         _open = true;
-        DeviceTrace.Change("ipf", "session", $"IPF elevated session open; TCPU {_cpu}, domain {_cpuDomain}.");
+        var open = Interlocked.Increment(ref _openSessions);
+        DeviceTrace.Change("ipf", "session",
+            $"IPF elevated session {_appName} open ({open} open); TCPU {_cpu}, domain {_cpuDomain}.");
     }
 
     private uint Get(byte instance)
@@ -337,8 +368,8 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
         var app = (IntPtr*)(_set + 8);
         app[0] = Root<AppCreateDelegate>(OnCreate);
         app[1] = Root<HandleDelegate>(_ => OnDestroy());
-        app[2] = Root<HandleDelegate>(_ => OnPowerNotice("suspended"));
-        app[3] = Root<HandleDelegate>(_ => OnPowerNotice("resumed"));
+        app[2] = Root<HandleDelegate>(_ => PowerNotice("suspended"));
+        app[3] = Root<HandleDelegate>(_ => PowerNotice("resumed"));
         app[4] = Root<StringDelegate>(data => WriteString(data, "1.0.0"));
         app[5] = Root<CommandDelegate>((_, _, _, _) => EsifOk);
         app[6] = Root<IntroDelegate>((_, data) => WriteString(data, _appName));
@@ -358,21 +389,33 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
         return WriteString(data, _appName);
     }
 
+    // Server callbacks run on the IPC pump thread: they only record what changed and never call IPF.
     private int OnDestroy()
     {
         _destroyed = true;
+        DomainChanged(rebuilt: true);
         if (_open)
         {
-            DeviceTrace.Info("ipf", "IPF destroyed the WSGM app session.");
+            DeviceTrace.Info("ipf", $"IPF destroyed the WSGM app session {_appName}.");
         }
 
         return EsifOk;
     }
 
-    private static int OnPowerNotice(string notice)
+    private int PowerNotice(string notice)
     {
-        DeviceTrace.Info("ipf", $"IPF {notice} the WSGM app session.");
+        DeviceTrace.Info("ipf", $"IPF {notice} the WSGM app session {_appName}.");
         return EsifOk;
+    }
+
+    private void DomainChanged(bool rebuilt)
+    {
+        if (rebuilt)
+        {
+            Interlocked.Increment(ref _domainGeneration);
+        }
+
+        Interlocked.Exchange(ref _domainChangedAt, Stopwatch.GetTimestamp());
     }
 
     private int OnCreate(byte* set, ulong esifHandle, ulong* appHandle, IntPtr appData, int state)
@@ -393,6 +436,7 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
             // The participant's domains follow with new handles, also when IPF creates it again after a standby.
             Volatile.Write(ref _cpuDomain, 0);
             Volatile.Write(ref _cpu, participant);
+            DomainChanged(rebuilt: false);
         }
 
         return EsifOk;
@@ -404,9 +448,12 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
         if (participant == Volatile.Read(ref _cpu) && Volatile.Read(ref _cpuDomain) == 0)
         {
             Volatile.Write(ref _cpuDomain, domain);
+            // A domain created again on an open session starts with no requests, so the last one is gone.
+            DomainChanged(rebuilt: _open);
             if (_open)
             {
-                DeviceTrace.Info("ipf", $"IPF created the TCPU domain again; domain {domain}.");
+                DeviceTrace.Info("ipf",
+                    $"IPF created the TCPU domain again; domain {domain}, rebuild {DomainGeneration} of {_appName}.");
             }
         }
 
@@ -419,6 +466,7 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
         {
             Volatile.Write(ref _cpuDomain, 0);
             Volatile.Write(ref _cpu, 0);
+            DomainChanged(rebuilt: false);
             DeviceTrace.Info("ipf", "IPF destroyed the TCPU participant.");
         }
 
@@ -430,6 +478,7 @@ internal sealed unsafe class IntelIpfTransport : IIntelIpfSession
         if (domain == Volatile.Read(ref _cpuDomain))
         {
             Volatile.Write(ref _cpuDomain, 0);
+            DomainChanged(rebuilt: false);
             DeviceTrace.Info("ipf", "IPF destroyed the TCPU domain.");
         }
 
