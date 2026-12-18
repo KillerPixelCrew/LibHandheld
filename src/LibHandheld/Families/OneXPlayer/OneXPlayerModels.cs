@@ -45,8 +45,9 @@ internal static class OneXPlayerModels
     private static readonly StandardMotionProfile X2MiniMotion = new(MotionAxisMap.FromInputToOutput(2, 0, 1, 1, -1, -1),
         MotionAxisMap.FromInputToOutput(0, 2, 1, -1, -1, 1));
 
-    private static readonly StandardMotionProfile ThreeMotion = new(MotionAxisMap.FromInputToOutput(1, 0, 2, 1, 1, 1),
-        MotionAxisMap.FromInputToOutput(1, 0, 2, 1, 1, 1));
+    // HC b445d86 Resources/Devices/OneXPlayer3.json: both matrices send raw X to Z, Y to X and Z to Y, signs -1, -1, 1.
+    private static readonly StandardMotionProfile ThreeMotion = new(MotionAxisMap.FromInputToOutput(2, 0, 1, -1, -1, 1),
+        MotionAxisMap.FromInputToOutput(2, 0, 1, -1, -1, 1));
 
     private static readonly StandardMotionProfile G1Motion = new(MotionAxisMap.FromInputToOutput(0, 2, 1, 1, 1, 1),
         MotionAxisMap.FromInputToOutput(0, 2, 1, 1, -1, 1));
@@ -156,7 +157,8 @@ internal static class OneXPlayerModels
                 VendorButtons: true, X2: true, Temperature: true, Mini: true), X2MiniMotion),
         Model("oxp-3", "ONEXPLAYER 3", "OneXPlayer3", ["ONEXPLAYER 3", "ONEXPLAYER-3"], 3, 35,
             new OneXProtocolProfile(OneXEcKind.Wmi, 0x44A, 0x44B, 0, 184, OneXLightingKind.HidV1X2, VendorButtons: true,
-                X2: true, Temperature: true, Three: true), ThreeMotion, CpuPowerKind.Intel),
+                X2: true, Temperature: true, Three: true, Charge: OneXChargeKind.Three), ThreeMotion,
+            CpuPowerKind.Intel),
         Aok("aokzoe-a1", "AOKZOE A1", "AOKZOEA1", "AOKZOE A1 AR07", 255),
         Aok("aokzoe-a1-pro", "AOKZOE A1 Pro", "AOKZOEA1Pro", "AOKZOE A1 Pro", 184),
         Aok("aokzoe-a1x", "AOKZOE A1X", "AOKZOEA1X", "AOKZOE A1X", 184),
@@ -380,7 +382,13 @@ internal enum OneXChargeKind
 {
     None,
     Amd,
-    Intel
+    Intel,
+
+    /// <summary>
+    ///     ONEXPLAYER 3: the X1 charge registers through the X2 WMI EC, with no firmware gate and 0x0B for
+    ///     always-on bypass (HC b445d86, OneXConsole <c>EC_VALUE_BYPASS_POWER_MODE2</c>).
+    /// </summary>
+    Three
 }
 
 internal sealed record OneXProtocolProfile(

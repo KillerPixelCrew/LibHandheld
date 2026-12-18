@@ -116,6 +116,56 @@ public sealed class OneXPlayerTests
     }
 
     [Fact]
+    public void OneXPlayer3UsesHc152MotionMatrixAndOnlyItsStickLightingZones()
+    {
+        var three = OneXPlayerModels.All.Single(model => model.Definition.Id == "oxp-3").Motion!;
+        var input = new System.Numerics.Vector3(1, 2, 3);
+
+        // HC b445d86 OneXPlayer3.json: raw X goes to Z, Y to X and Z to Y, then output signs (-1, -1, 1).
+        Assert.Equal(new System.Numerics.Vector3(-2, -3, 1), three.Gyro.Apply(input));
+        Assert.Equal(new System.Numerics.Vector3(-2, -3, 1), three.Acceleration.Apply(input));
+        var stickZones = new OneXProtocolProfile(OneXEcKind.Wmi, 0x44A, 0x44B, 0, 184, OneXLightingKind.HidV1X2,
+            X2: true, Three: true);
+        Assert.Equal(new byte[] { 1, 2 }, OneXNativeService.PrimarySides(stickZones));
+        Assert.Equal(new byte[] { 1, 2, 7 }, OneXNativeService.PrimarySides(stickZones with { Three = false }));
+    }
+
+    [Fact]
+    public async Task OneXPlayer3ChargeControlsUseTheX1RegistersWithoutAFirmwareGate()
+    {
+        using var directory = new TemporaryDirectory();
+        var ec = new FakeEc();
+        var service = new OneXNativeService(
+            new ProfiledFeatureContext(directory.Root, "bios1", new TestPluginHostAdapter(1))
+                { Journal = TestRecovery.Open(directory.Root), ControllerManagementEnabled = false },
+            new OneXProtocolProfile(OneXEcKind.Wmi, 0x44A, 0x44B, 0, 184, OneXLightingKind.None, X2: true,
+                Three: true, Charge: OneXChargeKind.Three), _ => ec, () => ec);
+        await service.AcquireAsync(Cycle(), CancellationToken.None);
+
+        Assert.Contains(service.Descriptors, item => item.CapabilityId == CapabilityIds.ChargeLimit);
+        Assert.Contains(service.Descriptors, item => item.CapabilityId == "battery.bypass-charging");
+        ec.Writes.Clear();
+        Assert.Equal(CommandOutcome.Applied, (await service.ExecuteAsync(
+            Command(CapabilityIds.ChargeLimit, CapabilityValue.Integer(80)), "bios1", CancellationToken.None)).Outcome);
+        Assert.Equal(CommandOutcome.Applied, (await service.ExecuteAsync(
+            Command("battery.bypass-charging", CapabilityValue.Choice("always")), "bios1",
+            CancellationToken.None)).Outcome);
+        Assert.Equal(new (ushort, byte)[] { (0x4A3, 80), (0x4A4, 0x0B) }, ec.Writes);
+        await service.ReleaseAsync(Cycle(), CancellationToken.None);
+    }
+
+    [Theory]
+    [InlineData((int)OneXChargeKind.Amd, "always", 3)]
+    [InlineData((int)OneXChargeKind.Intel, "always", 3)]
+    [InlineData((int)OneXChargeKind.Three, "always", 0x0B)]
+    [InlineData((int)OneXChargeKind.Three, "until-sleep", 1)]
+    [InlineData((int)OneXChargeKind.Three, "disabled", 0)]
+    public void BypassValuesFollowEachGeneration(int kind, string choice, byte expected)
+    {
+        Assert.Equal(expected, OneXNativeService.BypassValue((OneXChargeKind)kind, choice));
+    }
+
+    [Fact]
     public void StatusResendRulesSeparateX1MiniFromRemappedControllers()
     {
         var profile = new OneXProtocolProfile(OneXEcKind.Indexed, 0x44A, 0x44B, 0, 184,

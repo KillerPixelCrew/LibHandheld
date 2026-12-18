@@ -110,7 +110,8 @@ internal sealed class OneXNativeService(
 
         // Uncertainty survives suspend/resume. Reopening a handle does not prove that the previous
         // write failed, and must not cause a saved preference to be sent again automatically.
-        _chargeSupported = profile.Charge != OneXChargeKind.None && ReadChargeFirmwareSupport();
+        _chargeSupported = profile.Charge == OneXChargeKind.Three
+                           || (profile.Charge != OneXChargeKind.None && ReadChargeFirmwareSupport());
         _descriptors = null;
         if (_ec is not null)
         {
@@ -253,12 +254,7 @@ internal sealed class OneXNativeService(
                 case "battery.bypass-charging":
                     token.ThrowIfCancellationRequested();
                     sent = true;
-                    _ec!.WriteByte(0x4A4,
-                        value.ChoiceValue switch
-                        {
-                            "disabled" => 0, "until-sleep" => 1, "always" => 3,
-                            _ => throw new ArgumentOutOfRangeException(nameof(command))
-                        });
+                    _ec!.WriteByte(0x4A4, BypassValue(profile.Charge, value.ChoiceValue));
                     break;
                 case CapabilityIds.LightingBrightness:
                     _brightness = value.IntegerValue!.Value;
@@ -347,6 +343,15 @@ internal sealed class OneXNativeService(
         return effect == "off" || kind == OneXLightingKind.Serial && zone == "secondary" ? "solid" : effect;
     }
 
+    internal static byte BypassValue(OneXChargeKind kind, string? choice)
+    {
+        return choice switch
+        {
+            "disabled" => 0, "until-sleep" => 1, "always" => kind == OneXChargeKind.Three ? (byte)0x0B : (byte)3,
+            _ => throw new ArgumentOutOfRangeException(nameof(choice))
+        };
+    }
+
     internal static int LightingDelay(OneXLightingKind kind)
     {
         return kind is OneXLightingKind.Serial or OneXLightingKind.HidV1X2 ? 200 : 50;
@@ -365,7 +370,13 @@ internal sealed class OneXNativeService(
 
     private IReadOnlyList<byte> PrimarySides()
     {
-        return profile.Lighting == OneXLightingKind.HidV1X2 ? [1, 2, 7] : [0];
+        return PrimarySides(profile);
+    }
+
+    internal static IReadOnlyList<byte> PrimarySides(OneXProtocolProfile profile)
+    {
+        // HC b445d86: the ONEXPLAYER 3 has no connector zone 7, only the two stick rings.
+        return profile.Lighting == OneXLightingKind.HidV1X2 ? profile.Three ? [1, 2] : [1, 2, 7] : [0];
     }
 
     private IReadOnlyList<byte> SecondarySides()
