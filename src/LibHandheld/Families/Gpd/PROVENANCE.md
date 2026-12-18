@@ -42,3 +42,28 @@ retried.
 
 This is source-backed implementation evidence. Compilation, source regression tests, and live device
 acceptance are separate checks; no GPD hardware was probed while implementing this lane.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+HC has no GPD change since a250b19.
+
+- InputPlumber
+  [93eb3fe](https://github.com/ShadowBlip/InputPlumber/commit/93eb3fe385abd7133b8d089b9e15ca1ce48750e5)
+  maps the WIN 5 vendor report on 2F24:0137 `FF00`: byte 8 `0x68` mode switch, byte 9 `0x69` left
+  back, byte 10 `0x6a` right back, zero on release. That agrees with `GpdWin5OemSource`; nothing
+  changed.
+- HHD [f7de013](https://github.com/hhd-dev/hhd/commit/f7de0134cfc4ec315014e1ad16843e0d65864de0) /
+  [af61252](https://github.com/hhd-dev/hhd/commit/af6125215825ba23368f2c788e2d17703cc9b880) add the
+  WIN Max 3 (G1638-01): MODE on the 2F24:0137 vendor interface 0, report 0x15, byte 8 `0x00`
+  released and `0x60` pressed, with touchpad and no managed L4/R4. Only its power record was added,
+  under Generic; a WIN Max 3 family row needs Windows fan, EC and report-framing evidence. See the
+  [refresh summary](../../../../docs/upstream-refresh-2026-12-18.md).
+- HHD [8ca870c](https://github.com/hhd-dev/hhd/commit/8ca870ce44a1a087032175b3213654f5384b8d74)
+  separates the WIN Mini touchpad from a same-named mouse node by absolute axes. The Windows
+  digitizer path here already selects the touch collection by VID/PID and descriptor, so it does not
+  apply.

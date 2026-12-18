@@ -75,3 +75,25 @@ only with an exact known CPU brand or an explicit, bounded CPU SKU token; an amb
 selects a larger range by default. Source fixtures exercise identity, fan scales, child motion maps,
 EC codecs, ownership restoration and HID frames. Compilation and fixtures do not establish a new
 hardware acceptance pass.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+HC has no AYANEO change since a250b19. Nothing changed here; see the
+[refresh summary](../../../../docs/upstream-refresh-2026-12-18.md).
+
+- HHD [8436dc6](https://github.com/hhd-dev/hhd/commit/8436dc694eec660c76927035a827c9810d1cf8ed) maps
+  NEXT 2 (`AB09`) rear and front keys to F17-F23 evdev codes, noting the device log has no key
+  trace, and gives it the AI Max 15/25/45 W DPTC profiles. The NEXT 2 row keeps HC's chords and
+  15/30/45 W preset targets. KONKR FIT received a power-only record under Generic.
+- HHD [7111e8e](https://github.com/hhd-dev/hhd/commit/7111e8e4795eb5789e81ff83ae86b757f5ea2dc0): an
+  AYANEO 2S running the SuiPlay BIOS sends F24 (Sui), F23, F21 (LC) and F22 (RC), the keys the
+  SuiPlay row already reads. Which SMBIOS product such a unit reports is unknown, so the 2S row is
+  unchanged.
+- InputPlumber mount-matrix corrections
+  ([043210c](https://github.com/ShadowBlip/InputPlumber/commit/043210ca2cd5e2d5d686a03820f475b93bdff6fb))
+  are Linux IIO orientation data, and its AYANEO haptics gain fix is plumbing.

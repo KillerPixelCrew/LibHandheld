@@ -35,11 +35,11 @@ The independent
 Valve's
 [SDL controller definitions](https://github.com/libsdl-org/SDL/tree/main/src/joystick/hidapi/steam)
 cross-check firmware settings 9 (lizard), 71 (watchdog), 48 (IMU). The backend captures and restores
-only setting 48; it never clears digital mappings, factory resets the
-controller or overwrites Steam's custom mappings. Setting read failures retain unknown originals and
-produce an unverified cleanup result. Firmware defaults enable Neptune motion; an unreadable IMU
-setting is left untouched. Disconnect and release stop haptics, retire the actual read operation and
-publish neutral input before retracting physical nodes.
+only setting 48; it never clears digital mappings, factory resets the controller or overwrites
+Steam's custom mappings. Setting read failures retain unknown originals and produce an unverified
+cleanup result. Firmware defaults enable Neptune motion; an unreadable IMU setting is left
+untouched. Disconnect and release stop haptics, retire the actual read operation and publish neutral
+input before retracting physical nodes.
 
 Native haptics follow HC 1.3.3.1 `NeptuneController.SetHaptic2`: command `0xEA`, length 13, signed
 intensity, weak/strong style and paired tick timestamps. The source-backed motor envelope is
@@ -64,17 +64,17 @@ host-supplied `Resources/InpOut/inpoutx64.dll`, SHA-256
 [author's distribution page](https://www.highrez.co.uk/downloads/inpout32/) documents MIT licensing
 and the DLL's possible first-load driver installation; the library prevents that installation path
 by checking an existing device first. Only documented EC fields and the allocated, selected GPU's
-three mailbox words can be mapped. Missing mapping/driver/export access fails closed. No
-denied LpcIO port fallback is used. An offline review of this exact DLL and its embedded x64 driver
-found that `MapPhysToLin` carries the full 64-bit physical address through `HalTranslateBusAddress`
-and `ZwMapViewOfSection`; no 2 GiB address rejection or truncation was found for the zero-extended
-x64 arguments used here. The DLL's void port export drops IOCTL failures, so the shared
+three mailbox words can be mapped. Missing mapping/driver/export access fails closed. No denied
+LpcIO port fallback is used. An offline review of this exact DLL and its embedded x64 driver found
+that `MapPhysToLin` carries the full 64-bit physical address through `HalTranslateBusAddress` and
+`ZwMapViewOfSection`; no 2 GiB address rejection or truncation was found for the zero-extended x64
+arguments used here. The DLL's void port export drops IOCTL failures, so the shared
 `Internal/Transports/InpOutTransport` sends the verified three-byte `0x9C402008` port/value request
 through the existing driver handle and checks its completion; the Deck adapter admits the addresses.
 The EC memory, the clock mailbox and the profile power transport each hold their own handle on one
 shared load of the DLL, which is freed with the last handle, so an unsupported EC still leaves the
-clocks and power limits working. Both SMU mailbox users share one command gate.
-Static evidence is in WSGM's local `artifacts/steamdeck-inpout-exports.log` and
+clocks and power limits working. Both SMU mailbox users share one command gate. Static evidence is
+in WSGM's local `artifacts/steamdeck-inpout-exports.log` and
 `artifacts/steamdeck-inpout-driver.log`; no native target or driver was executed. The embedded x64
 PE bytes reviewed hash to `CA4B055ADE3A751AAD0C3CE49C89E2A715582A5BCED9A09A46D63FA8FC307056`.
 
@@ -85,3 +85,26 @@ not prove a new live hardware pass. Original fan mode and clock minima/maxima ha
 getters; cleanup restores readable originals and reports their remaining uncertainty without
 inventing values or retrying a failed hardware write. Shared protocol and lifetime tests are source
 fixtures, not USB captures or hardware acceptance.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+Nothing changed in this family.
+
+- InputPlumber
+  [8a47f61](https://github.com/ShadowBlip/InputPlumber/commit/8a47f617cbddba8b0f88048b8a51b5f827a073cc)
+  corrects its Deck IMU scale to SDL's +/-2 g and +/-2000 deg/s. `NeptuneReport` already uses those
+  ranges.
+- HC
+  [5057358](https://github.com/Valkirie/HandheldCompanion/commit/505735858774ab9693042e04727642cfe9d1eb0e)
+  (calibrated gyro in its virtual Deck target) and InputPlumber
+  [b3599bd](https://github.com/ShadowBlip/InputPlumber/commit/b3599bd0232681dadd83a29f7adfb67a40ca3100)
+  /
+  [872f6c6](https://github.com/ShadowBlip/InputPlumber/commit/872f6c6fd37ebd52907e163938d3d9482dfd287e)
+  (virtual Deck IMU slot order, 8 ms report cadence and one frame per report) concern the emulated
+  Deck, which the consumer and VIIPER own. They are listed in the
+  [refresh summary](../../../../docs/upstream-refresh-2026-12-18.md).

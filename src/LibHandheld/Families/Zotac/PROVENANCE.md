@@ -34,3 +34,14 @@ must actually be present. With neither route the control is unavailable. No nati
 during model detection.
 
 These are source-based implementations. No new Zone hardware acceptance has been performed.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+HC and HHD have no Zone change. InputPlumber
+[5a54d02](https://github.com/ShadowBlip/InputPlumber/commit/5a54d02165011d31a57c22e4e2b598418e028874)
+only moves its evdev button capability map. Nothing changed here.

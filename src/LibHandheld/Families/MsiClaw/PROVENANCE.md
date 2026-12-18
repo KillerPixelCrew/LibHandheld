@@ -194,3 +194,38 @@ Claw 8 AI+ A2VM, not from vendor documentation. Two consequences:
   transform for both die-aligned sensors is `(raw X, raw Z, -raw Y)`; the Steam Deck encoder
   reverses that once when filling the controller's raw IMU slots. WinRT does not project the
   accelerometer and its gyrometer event path suppresses unchanged reports.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+HC has no Claw change since 5c94abca. Apart from the gyro clamp above, nothing changed here; the
+items below need attended evidence and are listed in the
+[refresh summary](../../../../docs/upstream-refresh-2026-12-18.md).
+
+- HHD now supports the Claw 8 EX AI+ (MS-1T91,
+  [bbcb560](https://github.com/hhd-dev/hhd/commit/bbcb5604be1761312ee456437f788b4c28144c0e)). Its
+  power table
+  ([c70fb98](https://github.com/hhd-dev/hhd/commit/c70fb9897ca574533eb2342b1e8c81cfb1d0008f),
+  [65ac057](https://github.com/hhd-dev/hhd/commit/65ac0578493d0b8762315c230303a0042308a1e2)) gives
+  the EX the AI+ presets with SPL 8-35 W and SPPT up to 45 W, lowers the A8 performance preset to
+  28/40/48 W with a 7 W floor, and gives the A1M an 8 W floor with SPPT one watt above SPL. HC's
+  20-37 W EX envelope and its other rows stay; this is a recorded disagreement, not a change.
+- HHD [16754d9](https://github.com/hhd-dev/hhd/commit/16754d915f84286a926a9a0a811b3c6f125228b7),
+  [b5828df](https://github.com/hhd-dev/hhd/commit/b5828df7ccc0af2517e28e8b31bb6febfc3f289b) and
+  [1f21679](https://github.com/hhd-dev/hhd/commit/1f21679fda513969c602c8ed90f1bddcd358196c) swap the
+  EX face buttons relative to older Claws and drop the MSI WMI hotkey device on the EX because it
+  duplicates them; the hwdb
+  ([02f83f1](https://github.com/hhd-dev/hhd/commit/02f83f1f5195224668e619add4c16f614cade60b))
+  suppresses an extra AT scancode `0xDB` from the EX left face button. InputPlumber
+  [afef2c4](https://github.com/ShadowBlip/InputPlumber/commit/afef2c4dea8c196002ebd3855e1ba334c4feb659)
+  adds that the EX left face button sends F15 with G on a short press or Tab on a long press, while
+  WMI reports only event codes `0x58` and `0x2a`. Windows virtual keys for these were not captured.
+- InputPlumber
+  [1ad9861](https://github.com/ShadowBlip/InputPlumber/commit/1ad9861ea53ecb6e37c1a062f0b65f6977481024):
+  on EX firmware 4.19 the M-key function reads disabled in XInput mode, so M1/M2 send nothing and a
+  held key stalls other inputs; View+LB made the firmware toggle the function. The library writes
+  HC's M1/M2 DirectInput mapping on acquisition; whether that covers the EX on 4.19 is unmeasured.
