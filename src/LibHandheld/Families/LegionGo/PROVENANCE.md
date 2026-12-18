@@ -32,3 +32,23 @@ original mapping transaction. No vendor artwork is embedded; consumers use their
 
 Compilation and source regression coverage are distinct from physical acceptance. These additional
 Lenovo models have not been hardware-tested by this port.
+
+## Upstream refresh 2026-12-18
+
+Reviewed
+[HC 1.5.2.1](https://github.com/Valkirie/HandheldCompanion/tree/047ce1b6b649e2b057c0eceaecca5cef6415cd0d),
+[HHD master 960ebb2](https://github.com/hhd-dev/hhd/tree/960ebb2ee45d36bc27aea3cee653fae01ebadbf1)
+and
+[InputPlumber v0.86.1](https://github.com/ShadowBlip/InputPlumber/tree/0b3e1f263918e69899469c9720dc230dc3d9dca6).
+HC has no Lenovo change since a250b19.
+
+- **Original Legion Go BIOS fallback.** HHD
+  [746b609](https://github.com/hhd-dev/hhd/commit/746b6098070d1e15bf71c94083fdf9fa70b2eb38) admits
+  an original Legion Go whose product name is missing or invalid, as seen on replacement
+  motherboards, when the vendor is `LENOVO` and the BIOS version is one of eight observed `N3CN`
+  releases. `LegionGoModels.Match` applies the same exact list to the SMBIOS BIOS version only after
+  no product matched, and selects 83E1. The list was reimplemented, not copied. No such unit has
+  been seen here, so the fallback is hardware-unverified.
+- **Linux only.** InputPlumber's IMU mount-matrix, touchpad poll-rate, spurious touchpad click and
+  Go 2 suspend changes (`df72510`, `db36ab2`, `d34aa75`, `88c547a`) concern its evdev and IIO
+  plumbing; the Windows HID decoders here follow HC and are unchanged.

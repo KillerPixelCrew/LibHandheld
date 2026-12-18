@@ -28,6 +28,32 @@ public sealed class LegionTests
         Assert.Null(LegionGoModels.Match(Identity(product + "x")));
     }
 
+    [Theory]
+    [InlineData(null, "N3CN29WW")]
+    [InlineData("", "N3CN40WW")]
+    [InlineData("Default string", " n3cn29ww_tdp02 ")]
+    public void OriginalLegionGoWithoutAValidProductIsAdmittedByItsBios(string? product, string bios)
+    {
+        var identity = new DeviceIdentitySnapshot
+            { SystemManufacturer = "LENOVO", SystemProduct = product, BiosVersion = bios };
+
+        Assert.Equal("lenovo.legion-go.83e1", LegionGoModels.Match(identity)?.DefinitionId);
+        Assert.Null(LegionGoModels.Match(identity with { SystemManufacturer = "Other" }));
+    }
+
+    [Theory]
+    [InlineData(null, "N3CN41WW")]
+    [InlineData(null, "N3CN29")]
+    [InlineData(null, null)]
+    [InlineData("83L3", "N3CN29WW")]
+    public void BiosFallbackStaysExactAndNeverOverridesAProductMatch(string? product, string? bios)
+    {
+        var identity = new DeviceIdentitySnapshot
+            { SystemManufacturer = "LENOVO", SystemProduct = product, BiosVersion = bios };
+
+        Assert.Equal(product is null ? null : "lenovo.legion-go-s.83l3", LegionGoModels.Match(identity)?.DefinitionId);
+    }
+
     [Fact]
     public void SlimInputUsesTheUnnumberedPayloadAfterWindowsReportPrefix()
     {

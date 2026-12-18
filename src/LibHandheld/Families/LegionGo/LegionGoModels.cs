@@ -57,6 +57,16 @@ internal static class LegionGoModels
             HardwareAccess = model.EcFan ? DeviceHardwareAccess.PawnIo : DeviceHardwareAccess.None
         }).ToArray();
 
+    /// <summary>
+    ///     Original Legion Go (83E1) BIOS versions HHD 746b609 lists from hwinfo captures and debug logs. Some
+    ///     units, typically after a motherboard replacement, report a missing or invalid system product.
+    /// </summary>
+    private static readonly string[] OriginalLegionGoBiosVersions =
+    [
+        "N3CN26WW", "N3CN28WW", "N3CN29WW", "N3CN29WW_TDP02", "N3CN31WW", "N3CN35WW", "N3CN39WW",
+        "N3CN40WW"
+    ];
+
     public static LegionGoModel? ById(string id)
     {
         return All.FirstOrDefault(m => m.DefinitionId == id);
@@ -70,6 +80,9 @@ internal static class LegionGoModels
         }
 
         return All.FirstOrDefault(m => string.Equals(identity.SystemProduct, m.SystemModel,
-            StringComparison.OrdinalIgnoreCase));
+                   StringComparison.OrdinalIgnoreCase))
+               ?? (OriginalLegionGoBiosVersions.Contains(identity.BiosVersion?.Trim(), StringComparer.OrdinalIgnoreCase)
+                   ? All[0]
+                   : null);
     }
 }
