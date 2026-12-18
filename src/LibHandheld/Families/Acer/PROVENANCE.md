@@ -44,29 +44,78 @@ manifest newer than the releases the command lane admits carries a note that con
 stay passive. The consumer ships the engine. Remaining: an attended controller flash (same 1.05
 image or a future release) and a BIOS install started by WSGM; neither has run.
 
+The BIOS status also reads the ESRT system firmware and Windows Update's uninstalled firmware offer
+for that resource (WUA search `IsInstalled=0 and Type='Driver'`, `DriverClass` Firmware, hardware ID
+`uefi es_{guid}`, version from the title). Live on this unit: ESRT 0x01000500 and the offer 1.0.5.0,
+both read as BIOS 1.05 by the measured mapping 1.0.5.0 to "1.05", so the BIOS is up to date. A
+SMBIOS and ESRT mismatch reports the installed version as unknown and offers nothing; an offer newer
+than every standalone package is a handoff to Optional updates.
+
+## Predator Sense package diff, 2026-12-18
+
+Read-only comparison on the maintainer's PA08-I51; nothing was installed, started or written. The
+newest official Predator Sense is still 1.0.1563.0. Acer's support page (re-fetched 2026-12-18)
+lists one application, `Predator Sense_Acer_1.0.1563.0_W11x64.zip` dated 2026/09/18, 416,180,005
+bytes (served with Last-Modified 2026-10-11, MD5 ETag matching), SHA-256 `7BD15862...09784263`. The
+Live Update backend list (`getDriverList2`) carries no Predator Sense item.
+`winget search --source msstore` finds no handheld listing, only the notebook `PredatorSense_V30`
+(9MWXQ15JQ4XR), so the Store's current version could not be read through official tooling. The
+installed `ULICTekInc.PredatorSenseforHandHeld` and its widget are 1.0.1563.0 with SignatureKind
+Store.
+
+The zip (`PS_HH_RC7_1.0.1563.0`) is identical to the installed baseline, so no decompiled diff
+exists to review:
+
+- Desktop bundle `Handheld.Desktop.Package_1.0.1563.0_x64.msix` (SHA-256 `E94BE423...0B5DC3C0`): all
+  962 files hash-equal to the installed package, including `AppxSignature.p7x`
+  (`FAE14129...491E311C`), `AppxBlockMap.xml` and the manifest. Handheld.Desktop.dll 1.0.1563.0
+  `38364019...50091C2C`, AcerGamePad.Core.dll `41392F81...2253370D`,
+  `Assets/RefDlls/JL_upgradeUtility_x64.dll` `85ADBB00...F40101` (same as above). Controller modes
+  and HID reports, power button, standby recovery, lighting/OP Mode and the firmware feed, model map
+  and JieLi sequence are therefore unchanged from the analysis in the sections above.
+- Widget x64 msix: 142 files equal; the installed copy adds only per-user generated `.pri` files.
+- PredatorHandheld Config MSI 1.0.1563.0 (ProductCode `{BF707D87-A121-4516-87BE-3435AC1E89A9}`): all
+  14 files equal `Program Files\PredatorHandheld\Prerequisites`, Handheld.Service.exe
+  `34037A58...311F662D`.
+- Driver-store packages equal file for file: PredatorService 1.3.3000.18 (AcerCentralService.exe
+  `3715C7D1...0C1C664A`, AcerHIDStickController.dll `3836B8A5...E80E36EE`,
+  AcerHIDLightbarController.dll `8C498523...53906099`), AcerService 1.0.275.0 (AcerService.exe
+  `CE139127...19252B3A`), Acer Lighting 2.0.1014.2 (x64), Acer Care Center 1.5.51.1024 and the
+  extension INFs.
+
+Other controller/EC-relevant packages on the page also match: APP Base driver 1.0.0.6 (zip
+`2FD21D36...357FE958`, AcerApplicationBaseDriver.sys equal), DES 1.0.0.3020 (`8EB2B9C3...F043F4FC`,
+swc binaries equal) and Intel HID Event Filter 2.2.2.17 (`A1404B6B...413D5A0A`, HidEventFilter.sys
+equal). Installed ISH 5.8.62.0, Serial IO 30.100.2534.18, PMT 7.3.10.3 and IPF/DPTF 2.3.20303.5058
+match the listed versions by driver version; Game Assist is newer installed (2.0.1801.30) than
+listed (1.8.671.30). The only item dated after September is XPERI DTS 2.5.20.0 (2026/11/18, audio).
+
+Result: no LibHandheld change. Repeat this diff when Acer posts a newer Predator Sense. Files and
+scripts are in ignored `artifacts/ps-diff/` and `artifacts/ps-diff-scripts/`.
+
 ## Controller mode lane enumerated after start, 2026-12-18
 
-WSGM issue #298 (Atlas 8, WSGM 3.2.1, no log attached): after a shutdown and cold boot the OEM buttons
-did not open WSGM's panels until the handheld was restarted. Source review only. A cold boot with Fast
-Startup can reach logon before the controller's USB composite has enumerated. `AcerControllerModeService`
-then found no command lane, logged the collections present and became
-`Passive(PrerequisiteMissing)`. The engine's 10 s observation reconnected only the touch and OEM readers
-and the controller service supervised its own reconnect, so the mode service stayed passive for the
-whole cycle: the controller kept its own XInput/Macro pair, and the rear keys sent no 9A reports. The
-Guide (9E) and QAM (0088) reports this source reads do not depend on that mode in the captures above,
-so this explains the rear keys and Combination routing; whether it fully explains the reported front
-buttons needs a log from the affected unit.
+WSGM issue #298 (Atlas 8, WSGM 3.2.1, no log attached): after a shutdown and cold boot the OEM
+buttons did not open WSGM's panels until the handheld was restarted. Source review only. A cold boot
+with Fast Startup can reach logon before the controller's USB composite has enumerated.
+`AcerControllerModeService` then found no command lane, logged the collections present and became
+`Passive(PrerequisiteMissing)`. The engine's 10 s observation reconnected only the touch and OEM
+readers and the controller service supervised its own reconnect, so the mode service stayed passive
+for the whole cycle: the controller kept its own XInput/Macro pair, and the rear keys sent no 9A
+reports. The Guide (9E) and QAM (0088) reports this source reads do not depend on that mode in the
+captures above, so this explains the rear keys and Combination routing; whether it fully explains
+the reported front buttons needs a log from the affected unit.
 
-Change: a mode service that was passive only because the lane was missing checks for the lane on each
-periodic observation, up to 18 passes (about three minutes). The check opens and closes the shared
-lease without logging. When the lane is there, the engine releases and acquires the service through the
-normal path before the input readers reconnect, so the original pair is journaled before command 24 as
-on any start. Nothing was dispatched by the passive start, so this is the first attempt and not a retry
-of an uncertain write. A lane that appears and vanishes again keeps the remaining budget; a host start,
-resume or controller re-enable begins a new wait. One line records the arrival and one the end of an
-unsuccessful wait. Fixtures cover the late arrival, the bounded wait and the engine's observation path.
-Unverified on hardware: a cold boot of an affected unit has not been run, and acer-lighting, which uses
-the same lane, still stays passive for such a cycle.
+Change: a mode service that was passive only because the lane was missing checks for the lane on
+each periodic observation, up to 18 passes (about three minutes). The check opens and closes the
+shared lease without logging. When the lane is there, the engine releases and acquires the service
+through the normal path before the input readers reconnect, so the original pair is journaled before
+command 24 as on any start. Nothing was dispatched by the passive start, so this is the first
+attempt and not a retry of an uncertain write. A lane that appears and vanishes again keeps the
+remaining budget; a host start, resume or controller re-enable begins a new wait. One line records
+the arrival and one the end of an unsuccessful wait. Fixtures cover the late arrival, the bounded
+wait and the engine's observation path. Unverified on hardware: a cold boot of an affected unit has
+not been run, and acer-lighting, which uses the same lane, still stays passive for such a cycle.
 
 ## Quiet firmware mode in standby, 2026-11-18
 
