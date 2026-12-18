@@ -8,18 +8,34 @@ using LibHandheld.Internal.Runtime;
 namespace LibHandheld.Families.Asus;
 
 /// <summary>Battery charge ceiling over ATKACPI.</summary>
-/// <remarks>HC writes 0-100 through DEVS 0x00120057 (<c>AsusACPI.cs:335-341</c>).</remarks>
+/// <remarks>
+///     HC writes 0-100 through DEVS 0x00120057 (<c>AsusACPI.cs:335-341</c>). The ceiling persists in
+///     firmware and is never undone on stop, so the Ally family admits it only from
+///     <see cref="AllyMinimumPercent" />; other ASUS consumers keep HC's full range unless they pass a floor.
+/// </remarks>
 /// <param name="acpi">Shared ATKACPI transport for the persistent charge-limit setting.</param>
-internal sealed class AllyChargeLimitCapability(IAsusAcpi acpi)
+/// <param name="minimumPercent">Lowest admitted ceiling, from <see cref="MinimumPercent" /> to <see cref="MaximumPercent" />.</param>
+internal sealed class AllyChargeLimitCapability(IAsusAcpi acpi, int minimumPercent = AllyChargeLimitCapability.MinimumPercent)
 {
     /// <summary>
     ///     HC AsusACPI.SetChargeLimit accepts the complete 0-100 percent range.
     /// </summary>
     internal const int MinimumPercent = 0;
 
+    /// <summary>
+    ///     The Ally family's floor: a lower ceiling outlives WSGM and could leave the handheld unable to
+    ///     charge (RogAlly PROVENANCE.md, "Fans and charging").
+    /// </summary>
+    internal const int AllyMinimumPercent = 40;
+
     internal const int MaximumPercent = 100;
 
     private readonly IAsusAcpi _acpi = acpi ?? throw new ArgumentNullException(nameof(acpi));
+
+    /// <summary>The lowest ceiling this capability writes.</summary>
+    public int Minimum { get; } = minimumPercent is >= MinimumPercent and <= MaximumPercent
+        ? minimumPercent
+        : throw new ArgumentOutOfRangeException(nameof(minimumPercent));
 
     public int? Read()
     {
@@ -31,10 +47,10 @@ internal sealed class AllyChargeLimitCapability(IAsusAcpi acpi)
 
     public CapabilityCommandResult Apply(CapabilityCommand command, int percent)
     {
-        if (percent is < MinimumPercent or > MaximumPercent)
+        if (percent < Minimum || percent > MaximumPercent)
         {
             return CommandResults.Rejected(command, CapabilityReasonCode.ValueOutOfRange,
-                $"The charge limit must be {MinimumPercent}-{MaximumPercent} %.");
+                $"The charge limit must be {Minimum}-{MaximumPercent} %.");
         }
 
         try

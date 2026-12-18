@@ -31,7 +31,7 @@ internal sealed partial class AllyDeviceEngine
                 CapabilityDescriptors.Choices([Scenarios.Silent, Scenarios.Performance, Scenarios.Turbo]),
                 read: true, write: true),
             CapabilityDescriptors.Integer(CapabilityIds.ChargeLimit, CapabilityRole.ChargeLimit,
-                new CapabilityDisplay { Key = DisplayKey.ChargeLimit }, AllyChargeLimitCapability.MinimumPercent,
+                new CapabilityDisplay { Key = DisplayKey.ChargeLimit }, AllyChargeLimitCapability.AllyMinimumPercent,
                 AllyChargeLimitCapability.MaximumPercent, CapabilityUnit.Percent, read: true, write: true,
                 CapabilityPersistence.DevicePersistent),
             // Write-only: the firmware has no readable "custom curve active" flag.

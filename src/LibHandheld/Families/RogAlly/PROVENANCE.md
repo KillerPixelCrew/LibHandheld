@@ -7,13 +7,14 @@ not implement. Each disagreement between them is written down here.
 
 ## References
 
-| Reference                  | Revision                                                                       | Local path                             |
-| -------------------------- | ------------------------------------------------------------------------------ | -------------------------------------- |
-| Handheld Companion (HC)    | 1.3.1.6 Patreon build, decompiled (see `_ref/HandheldCompanion/PROVENANCE.md`) | `_ref/HandheldCompanion`               |
-| HHD (Handheld Daemon)      | `5b49c5d904257e042a704ade958fac0ba57af4b1` (2026-09-14)                        | `_ref/hhd`                             |
-| handheld-controller-glyphs | `46792aadf3b104efec1c5240ba414d2c0bf84127` (2026-07-21)                        | `_ref/handheld-controller-glyphs`      |
-| Device Lab run on RC73XA   | `AllyXLab-20260915-171651-7db7c7`, BIOS RC73XA.317, EC 3.14                    | `src/WSGM.DeviceLab/Knowledge/Devices` |
-| Ally X Lab (retired)       | `tools/AllyXLab`, removed in `829c5a5c`; read it from git history              | none                                   |
+| Reference                   | Revision                                                                                                 | Local path                             |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Handheld Companion (HC)     | 1.3.1.6 Patreon build, decompiled (see `_ref/HandheldCompanion/PROVENANCE.md`)                           | `_ref/HandheldCompanion`               |
+| HHD (Handheld Daemon)       | `5b49c5d904257e042a704ade958fac0ba57af4b1` (2026-09-14)                                                  | `_ref/hhd`                             |
+| handheld-controller-glyphs  | `46792aadf3b104efec1c5240ba414d2c0bf84127` (2026-07-21)                                                  | `_ref/handheld-controller-glyphs`      |
+| Device Lab run on RC73XA    | `AllyXLab-20260915-171651-7db7c7`, BIOS RC73XA.317, EC 3.14                                              | `src/WSGM.DeviceLab/Knowledge/Devices` |
+| Ally X Lab (retired)        | `tools/AllyXLab`, removed in `829c5a5c`; read it from git history                                        | none                                   |
+| AMD Ryzen Z2 A product page | https://www.amd.com/en/products/processors/handhelds/ryzen-z-series/z2-series/z2-a.html, read 2026-12-18 | none                                   |
 
 HC source paths are relative to `_ref/HandheldCompanion/source/HandheldCompanion/` and HC
 `Resources/` paths to `_ref/HandheldCompanion/`; HHD paths are relative to `_ref/hhd/src/`, with
@@ -122,24 +123,28 @@ gyro-offset correction is the SDK's shared one, with thresholds measured on the 
 
 ## Power
 
-| Fact                                                                    | Source                                                                                                                  |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `\\.\ATKACPI`, IOCTL 0x0022240C, DSTS/DEVS layout                       | HC `HandheldCompanion.Devices.ASUS/AsusACPI.cs:11-51, 110-188`                                                          |
-| SPL 0x001200A3, SPPT 0x001200A0, FPPT 0x001200C1                        | HC `AsusACPI.cs:45-49`                                                                                                  |
-| Long limit writes SPL; short limit writes SPPT and FPPT together        | HC `AsusACPI.cs:343-352`                                                                                                |
-| Performance mode 0x00120075: 0 performance, 1 turbo, 2 silent           | HC `AsusACPI.cs:51` and `ROGAlly.cs:229-259` (`OEMPowerMode`); HHD `adjustor/drivers/asus/__init__.py:296-303`          |
-| Write order keeping SPL <= SPPT <= FPPT                                 | Retired Ally X Lab `AsusControl.Restore` (removed in `829c5a5c`); HHD writes fast, slow, steady (`__init__.py:384-389`) |
-| 100 ms between limit writes, 150 ms after a mode change                 | HHD `__init__.py:14` (`TDP_DELAY`); the retired Ally X Lab                                                              |
-| DSTS scalar presence bit 0x10000                                        | HC `AsusACPI.cs:182-188` (`DeviceGet` returns raw - 65536)                                                              |
-| Watt ranges: Ally and Ally X 5-30, Xbox models 5-35                     | HC `ROGAlly.cs:215`, `XboxROGAlly.cs:14`, `XboxROGAllyX.cs:14`; HHD `adjustor/core/const.py:261-320`                    |
-| Presets Silent/Performance/Turbo 10/15/25 W (Ally), 13/17/25 W (others) | HC `ROGAlly.cs:229-259`, `ROGAllyX.cs:13-27`, `XboxROGAlly.cs:17-31`, `XboxROGAllyX.cs:17-31`                           |
+| Fact                                                                                                        | Source                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `\\.\ATKACPI`, IOCTL 0x0022240C, DSTS/DEVS layout                                                           | HC `HandheldCompanion.Devices.ASUS/AsusACPI.cs:11-51, 110-188`                                                                                            |
+| SPL 0x001200A3, SPPT 0x001200A0, FPPT 0x001200C1                                                            | HC `AsusACPI.cs:45-49`                                                                                                                                    |
+| Long limit writes SPL; short limit writes SPPT and FPPT together                                            | HC `AsusACPI.cs:343-352`                                                                                                                                  |
+| Performance mode 0x00120075: 0 performance, 1 turbo, 2 silent                                               | HC `AsusACPI.cs:51` and `ROGAlly.cs:229-259` (`OEMPowerMode`); HHD `adjustor/drivers/asus/__init__.py:296-303`                                            |
+| Write order keeping SPL <= SPPT <= FPPT                                                                     | Retired Ally X Lab `AsusControl.Restore` (removed in `829c5a5c`); HHD writes fast, slow, steady (`__init__.py:384-389`)                                   |
+| 100 ms between limit writes, 150 ms after a mode change                                                     | HHD `__init__.py:14` (`TDP_DELAY`); the retired Ally X Lab                                                                                                |
+| DSTS scalar presence bit 0x10000                                                                            | HC `AsusACPI.cs:182-188` (`DeviceGet` returns raw - 65536)                                                                                                |
+| Watt ranges: Ally and Ally X 5-30, Xbox Ally 6-20, Xbox Ally X 5-35                                         | HC `ROGAlly.cs:215`, `XboxROGAllyX.cs:14`; HHD `adjustor/core/const.py:261-320`; AMD Ryzen Z2 A page (6-20 W configurable)                                |
+| Presets Silent/Performance/Turbo 10/15/25 W (Ally), 13/17/25 W (Ally X, Xbox Ally X), 6/15/20 W (Xbox Ally) | HC `ROGAlly.cs:229-259`, `ROGAllyX.cs:13-27`, `XboxROGAllyX.cs:17-31`; HHD `XBOX_ALLY_DATA` quiet/balanced/performance (`adjustor/core/const.py:292-305`) |
 
 Disagreements:
 
-- HC's Xbox Ally range is 15-35 W, the same as its Xbox Ally X, while HHD lists 4-20 W (SPPT 20,
-  FPPT 25, OC 25; `adjustor/core/const.py:292-305`). HC's Windows envelope is used: HHD's 20 W would
-  cap the device well below what it runs at under Windows, and the BIOS enforces its own limit. HC's
-  Silent preset on both Xbox models is 13 W, so the minimum is lowered to 5.
+- HC's Xbox Ally range is 15-35 W with 13/17/25 W presets, copied unchanged from its Xbox Ally X
+  (`XboxROGAlly.cs:14, 17-31`; the public source at `c5c76d08` still has them). HHD lists 4-20 W
+  (SPPT 20, FPPT 25, OC 25; `adjustor/core/const.py:292-305`), and AMD rates the Ryzen Z2 A at 15 W
+  default, 6-20 W configurable. Since 2026-12-18 (LibHandheld issue #2) the Xbox Ally uses 6-20 W,
+  AMD's range, inside HHD's: the boost value is written to SPPT and FPPT together, so it cannot exceed
+  HHD's 20 W SPPT, and limits are written blind, so nothing would show the firmware clamping a 35 W
+  request. The presets are HHD's quiet, balanced and performance targets, 6/15/20 W. Until then the
+  row used HC's 5-35 W on the assumption that the BIOS clamps it; that assumption is not measured.
 - A limit DSTS reports outside 1-80 W is unknown. The Xbox Ally X (RC73XA) reports 0 W for all three
   limits and no performance mode (tester log, 2026-09-25).
 - HHD's performance preset is 30 W on AC and 25 W on battery for the Ally and Ally X; HC uses 25 W.
@@ -161,11 +166,15 @@ Disagreements:
 | Mid fan written even when its curve cannot be read              | HC `ROGAlly.cs:317-321`                             |
 | Fan readings 0x00110013 and 0x00110014, read as duty            | HC `AsusACPI.cs:39-41, 316-333`                     |
 | Charge limit 0x00120057                                         | HC `AsusACPI.cs:37, 335-341`                        |
+| Ally charge ceiling admitted from 40 % to 100 %                 | Library policy (`AllyMinimumPercent`), see below    |
 
 Disagreements: HHD drives two fans through Linux hwmon with fixed temperature points 30-100 °C and a
 0-255 duty (`__init__.py:46-48, 90-113`); HC's ATKACPI curve is used. When the plugin has captured
 the original curves it writes those back for "automatic" instead of HC's fixed defaults. The charge
-limit is offered from 40 %, not HC's 0.
+limit is offered and enforced from 40 %, not HC's 0: the ceiling persists in firmware and is never
+undone on stop, so a very low value could leave the handheld unable to charge. Until 2026-12-18
+(LibHandheld issue #2) the descriptor and the command check used HC's 0-100 despite this note. The
+generic ASUS service keeps HC's 0-100 range; the floor applies to the Ally family only.
 
 ## Lighting
 
@@ -227,10 +236,12 @@ calls its curve getter.
 8. Gyro and accelerometer axis signs per model, and whether WinRT or the legacy API delivers them.
 9. Whether DSTS reports SPL, SPPT, FPPT and the performance mode on the other models (RC73XA reports
    0 W and no mode), whether a mode change resets the limits, and what envelope each Xbox model's
-   firmware accepts.
+   firmware accepts. The Xbox Ally (RC73YA) stays at AMD's 6-20 W until a report shows which SPL,
+   SPPT and FPPT values its firmware keeps.
 10. Whether a DSTS curve read returns the curve in force or the factory table for the mode (RC73XA
     refuses the query), whether HC's uncalled curve selector (1 and 2 swapped) addresses the right
     profile, whether the mid fan exists, and what unit the fan readings use.
-11. The charge-limit range the firmware accepts, and whether DSTS reads it back.
+11. The charge-limit range the firmware accepts, and whether DSTS reads it back. The library admits
+    40-100 % regardless.
 12. That the Aura collection answers 0x5D on every model, the speed byte order, and whether the Xbox
     models need the lamp-array step.

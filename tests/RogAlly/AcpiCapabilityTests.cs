@@ -156,7 +156,7 @@ public sealed class AcpiCapabilityTests
     }
 
     [Fact]
-    public void ChargeLimitWritesTheFullPercentageRangeAndRefusesValuesOutsideIt()
+    public void ChargeLimitWithoutAFloorWritesHcsFullRangeAndRefusesValuesOutsideIt()
     {
         var acpi = new FakeAsusAcpi();
         var charge = new AllyChargeLimitCapability(acpi);
@@ -172,6 +172,36 @@ public sealed class AcpiCapabilityTests
         Assert.Equal(CommandOutcome.Rejected,
             charge.Apply(Command(CapabilityValue.Integer(101), CapabilityIds.ChargeLimit), 101).Outcome);
         Assert.Equal(2, acpi.Writes.Count);
+    }
+
+    [Fact]
+    public void AllyChargeLimitRefusesCeilingsBelowFortyPercentWithoutWriting()
+    {
+        var acpi = new FakeAsusAcpi();
+        var charge = new AllyChargeLimitCapability(acpi, AllyChargeLimitCapability.AllyMinimumPercent);
+
+        Assert.Equal(40, charge.Minimum);
+        foreach (var refused in new[] { 0, 20, 39, 101 })
+        {
+            var result = charge.Apply(Command(CapabilityValue.Integer(refused), CapabilityIds.ChargeLimit), refused);
+            Assert.Equal(CommandOutcome.Rejected, result.Outcome);
+            Assert.Equal(CapabilityReasonCode.ValueOutOfRange, result.Reason!.Code);
+        }
+
+        Assert.Empty(acpi.Writes);
+        Assert.Equal(CommandOutcome.Applied,
+            charge.Apply(Command(CapabilityValue.Integer(40), CapabilityIds.ChargeLimit), 40).Outcome);
+        Assert.Equal(CommandOutcome.Applied,
+            charge.Apply(Command(CapabilityValue.Integer(100), CapabilityIds.ChargeLimit), 100).Outcome);
+        Assert.Equal([(AsusAcpiId.ChargeLimit, 40u), (AsusAcpiId.ChargeLimit, 100u)], acpi.Writes);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public void ChargeLimitFloorOutsideThePercentageRangeIsRefused(int floor)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AllyChargeLimitCapability(new FakeAsusAcpi(), floor));
     }
 
     [Fact]

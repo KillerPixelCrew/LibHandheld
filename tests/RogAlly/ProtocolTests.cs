@@ -317,14 +317,29 @@ public sealed class ProtocolTests
     }
 
     [Fact]
-    public void XboxAllyFollowsHcsEnvelope()
+    public void XboxAllyStaysInsideTheRyzenZ2AEnvelope()
     {
         var xboxAlly = AllyModels.ById("rc73ya")!;
 
-        Assert.Equal(35, xboxAlly.MaximumWatts);
-        Assert.Equal([13, 17, 25], xboxAlly.Presets.Select(preset => preset.Watts));
+        // AMD's 6-20 W configurable range; the boost pair shares HHD's 20 W SPPT ceiling.
+        Assert.Equal(6, xboxAlly.MinimumWatts);
+        Assert.Equal(20, xboxAlly.MaximumWatts);
+        Assert.Equal([6, 15, 20], xboxAlly.Presets.Select(preset => preset.Watts));
         Assert.All(xboxAlly.Presets,
             preset => Assert.InRange(preset.Watts, xboxAlly.MinimumWatts, xboxAlly.MaximumWatts));
+    }
+
+    [Theory]
+    [InlineData("rc71l", 5, 30, new[] { 10, 15, 25 })]
+    [InlineData("rc72la", 5, 30, new[] { 13, 17, 25 })]
+    [InlineData("rc73xa", 5, 35, new[] { 13, 17, 25 })]
+    public void OtherAllyModelsKeepTheirEnvelopes(string definitionId, int minimum, int maximum, int[] presets)
+    {
+        var model = AllyModels.ById(definitionId)!;
+
+        Assert.Equal(minimum, model.MinimumWatts);
+        Assert.Equal(maximum, model.MaximumWatts);
+        Assert.Equal(presets, model.Presets.Select(preset => preset.Watts));
     }
 
     [Fact]

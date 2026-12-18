@@ -240,7 +240,7 @@ internal sealed class ChargeLimitService(IAsusAcpi acpi) : DeviceService<AllyIde
                 Missing("The ASUS System Control Interface driver (ATKACPI) is not installed.")));
         }
 
-        Capability = new AllyChargeLimitCapability(acpi);
+        Capability = new AllyChargeLimitCapability(acpi, AllyChargeLimitCapability.AllyMinimumPercent);
         return ValueTask.FromResult(Set(DeviceServiceState.Owned));
     }
 

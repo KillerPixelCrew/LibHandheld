@@ -185,12 +185,23 @@ internal static class AllyModels
         new("turbo", "Turbo", 25, Scenarios.Turbo, DevicePowerMode.BestPerformance)
     ];
 
-    // HC 1.3.1.6 ROGAllyX.cs, XboxROGAlly.cs and XboxROGAllyX.cs override the watt targets to 13/17/25.
+    // HC 1.3.1.6 ROGAllyX.cs, XboxROGAlly.cs and XboxROGAllyX.cs override the watt targets to 13/17/25;
+    // the Xbox Ally uses XboxAllyPresets instead.
     private static readonly IReadOnlyList<AllyPreset> AllyXPresets =
     [
         new("silent", "Silent", 13, Scenarios.Silent, DevicePowerMode.BetterBattery),
         new("performance", "Performance", 17, Scenarios.Performance, DevicePowerMode.Balanced),
         new("turbo", "Turbo", 25, Scenarios.Turbo, DevicePowerMode.BestPerformance)
+    ];
+
+    // HHD XBOX_ALLY_DATA quiet 6, balanced 15, performance 20 (adjustor/core/const.py:292-305), inside
+    // AMD's 6-20 W configurable range for the Ryzen Z2 A. HC reuses the Ally X targets (XboxROGAlly.cs:17-31),
+    // which exceed that range.
+    private static readonly IReadOnlyList<AllyPreset> XboxAllyPresets =
+    [
+        new("silent", "Silent", 6, Scenarios.Silent, DevicePowerMode.BetterBattery),
+        new("performance", "Performance", 15, Scenarios.Performance, DevicePowerMode.Balanced),
+        new("turbo", "Turbo", 20, Scenarios.Turbo, DevicePowerMode.BestPerformance)
     ];
 
     // HC Resources/Devices/ROGAlly.json and ROGAllyX.json: both matrices X: -1, Y: -1, Z: 1.
@@ -248,12 +259,12 @@ internal static class AllyModels
             BaseboardProducts = ["RC73YA"],
             ControllerProductIds = AllyProductIds,
             Layout = AllyFrontLayout.Xbox,
-            // HC XboxROGAlly.cs:14 declares 35 W and its Silent preset is 13 W. HC's maximum is
-            // authoritative for this Windows implementation; the BIOS enforces its own limit.
-            // The minimum is lowered so HC's presets validate.
-            MinimumWatts = 5,
-            MaximumWatts = 35,
-            Presets = AllyXPresets,
+            // AMD lists the Ryzen Z2 A at 6-20 W configurable; HHD caps the Xbox Ally at 20 W (SPPT 20).
+            // The boost value goes to SPPT and FPPT together, so it shares the 20 W ceiling. HC's 15-35 W
+            // (XboxROGAlly.cs:14) copies the Xbox Ally X and is not used until firmware is measured.
+            MinimumWatts = 6,
+            MaximumWatts = 20,
+            Presets = XboxAllyPresets,
             Gyro = XboxGyro,
             Accelerometer = ClassicMotion,
             GlyphProfileId = "rog-xbox-ally",

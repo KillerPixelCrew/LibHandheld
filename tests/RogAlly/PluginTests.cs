@@ -345,8 +345,31 @@ public sealed class PluginTests
             item.Role == CapabilityRole.PowerSustainedLimit);
         Assert.Equal(model.MinimumWatts, sustained.Minimum);
         Assert.Equal(model.MaximumWatts, sustained.Maximum);
+        var charge = descriptors.Descriptors.Single(item => item.Role == CapabilityRole.ChargeLimit);
+        Assert.Equal(40, charge.Minimum);
+        Assert.Equal(100, charge.Maximum);
         Assert.Equal(model.Layout is AllyFrontLayout.Classic ? 5 : 4, host.OemControlSets.Last().Count);
         Assert.Single(host.PhysicalDeviceSets);
+    }
+
+    [Fact]
+    public async Task AChargeLimitBelowTheAllyFloorIsRejectedBeforeAnyWrite()
+    {
+        using var directory = new TemporaryDirectory();
+        var hardware = new AllyFakeHardware();
+        var host = new TestPluginHostAdapter(1);
+        await using var plugin = hardware.CreatePlugin();
+        _ = await plugin.StartAsync(Start(host, directory, "rc73ya"), CancellationToken.None);
+        var writesBefore = hardware.Acpi.Writes.Count;
+
+        var refused = await plugin.ExecuteCommandAsync(
+            AcpiCapabilityTests.Command(CapabilityValue.Integer(0), CapabilityIds.ChargeLimit), CancellationToken.None);
+        var applied = await plugin.ExecuteCommandAsync(
+            AcpiCapabilityTests.Command(CapabilityValue.Integer(40), CapabilityIds.ChargeLimit), CancellationToken.None);
+
+        Assert.Equal(CommandOutcome.Rejected, refused.Outcome);
+        Assert.Equal(CommandOutcome.Applied, applied.Outcome);
+        Assert.Equal([(AsusAcpiId.ChargeLimit, 40u)], hardware.Acpi.Writes.Skip(writesBefore));
     }
 
     [Fact]
